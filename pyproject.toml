@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llama-index-postprocessor-geodesia-eos"
+version = "0.1.0"
+description = "Geodesia EOS for LlamaIndex: every sentence of an AI answer checked against your documents"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Geodesia" }]
+dependencies = ["llama-index-core>=0.14,<0.15", "httpx>=0.27,<1"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-asyncio>=0.24", "llama-index-llms-openai-like"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llama_index"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "examples", "README.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.llamahub]
+contains_example = true
+import_path = "llama_index.postprocessor.geodesia_eos"
+
+[tool.llamahub.class_authors]
+EOSContextPostprocessor = "geodesia"
