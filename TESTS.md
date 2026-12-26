@@ -5,9 +5,11 @@ The package was built, installed from the wheel in a new environment, and tested
 
 | | Result |
 |---|---|
-| llama-index-core 0.14.26, Python 3.11 (latest on PyPI), without network | 31 passed |
+| llama-index-core 0.14.26, Python 3.11 (latest on PyPI), without network | 32 passed |
 | The same, real EOS and real model | 7 passed; `examples/query_engine.py` ran |
 | llama-index-core 0.14.0 (oldest accepted), without network | 31 passed |
+
+**The clean context** (26 December 2026, EOS 1.12.0): a passage about parking and one about storage are taken out of a question about a treatment. Run from the source folder; the installed package and the oldest version were tested before this change (31 tests).
 
 **Without network** (`tests/test_common.py`, `tests/test_llamaindex.py`), with a fake EOS on this computer: the 10 golden cases through the public function, true and false answer, single rewrite, Think deeper, Online check, date, off, EOS down, wrong key, 429 and 503 then a reply, unknown action, 65 passages, no documents, context with passages from the graph, hidden instructions, the other functions, async, key never shown, 60 async answers at once.
 

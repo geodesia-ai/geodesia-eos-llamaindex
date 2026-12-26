@@ -354,9 +354,9 @@ class EosClient:
                     docs.append({"text": x["text"], "title": str(x.get("title") or ""), "source": {"id": str(x.get("document") or "graph")}}); r["added_from_graph"] += 1
         if docs:
             P = [{"text": x["text"], "id": i, **{k: x[k] for k in ("title", "label", "valid_from", "valid_to") if k in x}} for i, x in enumerate(docs)]
-            body = {"question": q, "passages": P, "options": {"injection_scan": True, "check_versions": True, "max_seconds": 20, "as_of": day, "clean_context": True}}
+            body = {"question": q, "passages": P, "options": {"injection_scan": True, "check_versions": True, "max_seconds": 20, "as_of": day, "clean_context": True, "completion_queries": False}}
             b, code, _, _ = eos.call("POST", "/v2/before-answer", body, limit=30)
-            if code == "unknown_option": del body["options"]["clean_context"]; b, _, _, _ = eos.call("POST", "/v2/before-answer", body, limit=30)     # EOS before 1.12: nothing is taken out
+            if code == "unknown_option": del body["options"]["clean_context"], body["options"]["completion_queries"]; b, _, _, _ = eos.call("POST", "/v2/before-answer", body, limit=30)     # EOS before 1.12: nothing is taken out
             if b is not None and isinstance(b.get("properties"), dict):
                 c = b["properties"].get("clean"); E = c.get("evidence") if isinstance(c, dict) else None
                 r.update(instructions_checked=True, hidden_instructions=any(isinstance(x, dict) and str(x.get("check")).startswith("injected_instruction") for x in E or []))
