@@ -123,8 +123,8 @@ class Eos:
                 return (d, "", "", off) if ok else (None, "eos_malformed", "the EOS evaluation does not have the expected shape", off)
             part, k = field.split(".")[0], None
             if part == "reading" and "reading" in body:
-                k = "depth" if "depth" in body["reading"] else "reading"
-                if k == "depth": body["reading"] = {a: b for a, b in body["reading"].items() if a != "depth"}
+                k = next((x for x in ("depth", "question_scope") if x in body["reading"]), "reading")
+                if k != "reading": body["reading"] = {a: b for a, b in body["reading"].items() if a != k}
                 else: body.pop("reading")
             elif code in ("module_not_available", "store_disabled"):
                 k = next((x for x in ("receipt", "knowledge") if x in body and (part or x) == x), None)
@@ -143,7 +143,7 @@ def today(): return datetime.now(timezone.utc).date().isoformat()
 
 def request_for(question, docs, answer, app, as_of, deeper=False, turn=0):
     b = {"question": question, "documents": docs, "as_of": day_of(as_of) or today(), "output": {"detail": "full", "evidence": True}, "round": turn, "max_rounds": 2, "knowledge": {"application": app, "mode": "private_stateful"}, "receipt": {"return": True, "store": True}}
-    if answer.strip(): b["answer"] = answer; b["reading"] = {"named_source": "graph", **({"depth": "deep"} if deeper else {})}
+    if answer.strip(): b["answer"] = answer; b["reading"] = {"named_source": "graph", "question_scope": "on", **({"depth": "deep"} if deeper else {})}     # question_scope: every accepted sentence is read again together with the question
     return b
 
 

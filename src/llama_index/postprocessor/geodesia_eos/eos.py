@@ -47,7 +47,7 @@ class GeodesiaEOS:
     url: EOS address (default: EOS_URL). api_key: EOS key, text or SecretStr (default: EOS_API_KEY).
     application: EOS application name, keeps the memory of different applications apart.
     eos: "EOS – Epistemic Operating System". Off = EOS is not called and nothing is checked.
-    think_deeper: the same model reads every accepted sentence again in different ways. Slower and stricter.
+    think_deeper: the same model also reads again the article or section that a sentence names. Slower and stricter.
     online_check: a second look on the web, after the check on your documents. Your documents are not sent.
     as_of: evaluate as of this day, YYYY-MM-DD (default: today). show_report: adds the report under the answer.
     timeout: seconds for one check, waiting included."""

@@ -62,13 +62,17 @@ Loading takes all the pieces of each document, in reading order. EOS knows a doc
 | `api_key` | EOS key | `EOS_API_KEY` | Text or `SecretStr` |
 | `application` | EOS application name | `llamaindex` | Keeps the memory of different applications apart. Lowercase letters, digits, `.`, `_`, `-`; any other name becomes `default` |
 | `eos` | EOS – Epistemic Operating System | on | Off = EOS is not called and nothing is checked |
-| `think_deeper` | Think deeper | off | The same model reads every accepted sentence again in different ways. Slower and stricter: it can also stop true sentences |
+| `think_deeper` | Think deeper | off | The same model also reads again the article or section that a sentence names. Slower and stricter: it can also stop true sentences |
 | `online_check` | Online check | off | A second look on the web, after the check on your documents. Your EOS administrator must have switched it on. It never changes the check on your documents |
 | `as_of` | Evaluate as of (YYYY-MM-DD) | today | Only versions in force on this day count. A date written in another way gives `NOT_VERIFIED` |
 | `show_report` | Show the report | on | Adds the report under the answer |
 | `timeout` | | 100 | Seconds for one check, waiting included. EOS busy: the package waits and tries again inside this time |
 
 For one request: `eos.with_options(think_deeper=True)`.
+
+## True, but for another case
+
+With EOS on, every accepted sentence is read once more together with the question. A sentence that the document does say, but about another product, patient, rule or condition, is shown as not verified, and the report says what it holds for when EOS can tell. This reading needs EOS 1.8 or newer. It can also stop a few true sentences: in our own small test, labelled by an AI, EOS accepted 83 true sentences out of 89 without it and 78 with it, while the sentences about another case that got through went from 15 to 5 out of 34.
 
 ## The clean context
 
