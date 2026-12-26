@@ -16,7 +16,7 @@ D = [Document(text="The recommended duration of treatment is 10 to 14 days.", me
 
 
 def test_client_is_the_shared_one():
-    assert hashlib.sha256(pathlib.Path(client.__file__).read_bytes()).hexdigest() == "8878a143a41a148dd338fe8aaf89fb8d8df77abca6bbf533acd4217fa327cfaa"
+    assert hashlib.sha256(pathlib.Path(client.__file__).read_bytes()).hexdigest() == "b55c7348acf447f179e9917cb73d45757668c2c674e58bb5989ad7de871c57d9"
 
 
 @pytest.mark.parametrize("case", GOLDEN, ids=[c["name"] for c in GOLDEN])
@@ -98,3 +98,11 @@ def test_nodes(eos, fake):
     n = TextNode(text="A piece.", metadata={"lang": "en"}); n.relationships[NodeRelationship.SOURCE] = RelatedNodeInfo(node_id="doc-7")
     eos.verify(Q, T, [NodeWithScore(node=n, score=.5), n]); assert fake.bodies("/v2/evaluate")[-1]["documents"] == [{"text": "A piece.", "source": {"id": "doc-7"}}]       # the same passage once, known by the id of its document
     eos.load_documents([n]); assert fake.bodies("/v2/knowledge/documents")[-1]["documents"][0]["id"] == "doc-7"
+
+
+def test_the_context_is_clean(eos, fake):
+    park = Document(text="Visitor parking is behind the building.", metadata={"title": "Parking"})
+    r = eos.check_context(Q, [park, *D]); assert r["documents"] == D and r["documents"][0] is D[0] and r["context_cleaned"]
+    assert [(x["title"], x["reason"]) for x in r["removed"]] == [("Parking", "off_topic")] and "1 passage taken out of the context: off topic." in r["text"]
+    fake.enough = False; r = eos.check_context(Q, [*D, park]); assert len(r["documents"]) == 2 and r["documents"][0] is D[0] and r["added_from_graph"] == 1
+    r = eos.with_options(eos=False).check_context(Q, [park, *D]); assert r["documents"] == [park, *D] and not r["removed"]

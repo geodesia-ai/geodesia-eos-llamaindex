@@ -74,6 +74,11 @@ def documents_of(x):
     return out
 
 
+def stays(row, r):
+    """After ``check_context`` -> r: is this row of the retriever still in the context? Out only if EOS took its passage out."""
+    return not r["removed"] or not (d := documents_of([row])) or any(x in r["documents"] for x in d)
+
+
 def app_name(x, default="default"):
     a = str(x or "").strip().lower(); return a if re.fullmatch(r"[a-z0-9._-]{1,64}", a) else default
 
@@ -152,6 +157,7 @@ def gaps_of(d):
 
 ACTIONS = {"ACCEPT": "Answer supported by the sources", "FLAG": "Use with caution: EOS accepts it with a flag", "RETRIEVE": "Information is missing: search again", "REGENERATE": "Rewrite the answer: part of it does not hold", "VERIFY": "Verify before using it",
            "REVIEW": "A person needs to check this", "ABSTAIN": "Better not to answer from these sources", "NOT_VERIFIED": "Not verified: EOS gave no judgement", "OFF": "EOS is off: nobody checked this answer."}
+REASONS = {"off_topic": "off topic", "duplicate": "repeated", "hidden_instruction": "hidden instructions"}
 ICONS = {"ACCEPT": "✅", "REGENERATE": "⛔", "ABSTAIN": "⛔"}
 MARKS = {"verified": "🟢", "blocked": "🔴", "unverified": "🟠"}
 ONLINE = {"confirmed": "🟢 **Confirmed online**", "not_confirmed": "🟠 **Not confirmed online**", "no_sources": "⚪ **No pages found**", "not_read": "⚪ **Pages found, not read**", "search_failed": "⚪ **The search did not work**", "search_off": "⚪ **Web search is off**", "found": "🟢 **Reference found**",
@@ -311,10 +317,22 @@ class EosClient:
         if online: v["online"] = look_online(eos, q, v["answer"])
         return v
 
+    @staticmethod
+    def _clean(docs, c, r):
+        """The passages EOS keeps. Without its word nothing is taken out."""
+        n = len(docs); c = c if isinstance(c, dict) else {}; kept, out = c.get("kept"), c.get("removed")
+        why = {x["passage"]: str(x.get("reason") or "") for x in out if isinstance(x, dict) and type(x.get("passage")) is int} if isinstance(out, list) else {}
+        if not isinstance(kept, list) or not all(type(i) is int for i in kept) or sorted([*kept, *why]) != list(range(n)): return docs              # every passage must be in one of the two lists
+        keep = set(kept)
+        r["removed"] = [{"title": docs[i].get("title", ""), "text": docs[i]["text"], "reason": why.get(i, "")} for i in range(n) if i not in keep]
+        r["context_cleaned"] = c.get("topic_check") in ("read", "read_in_part", "restored"); r["added_from_graph"] = sum(i in keep for i in range(n - r["added_from_graph"], n))
+        return [d for i, d in enumerate(docs) if i in keep]
+
     def check_context(self, question, documents, as_of=""):
-        """Before answering -> dict: enough, action, missing, searches, hidden_instructions, documents (with the passages added from the graph), text."""
+        """Before answering -> dict: enough, action, missing, searches, hidden_instructions, documents (the ones to give to the model: with the passages added from the graph, without the
+        ones EOS took out), removed (title, text, reason: off_topic, duplicate, hidden_instruction), text."""
         q, eos, day = text_of(question).strip(), self._eos(), day_of(as_of) or today()
-        r = {"enough": False, "action": "NOT_VERIFIED", "missing": [], "searches": [], "hidden_instructions": False, "instructions_checked": False, "error": "", "message": "", "added_from_graph": 0, "documents": []}
+        r = {"enough": False, "action": "NOT_VERIFIED", "missing": [], "searches": [], "hidden_instructions": False, "instructions_checked": False, "error": "", "message": "", "added_from_graph": 0, "removed": [], "context_cleaned": False, "documents": []}
         if self.mode == "off":
             try: docs = documents_of(documents)
             except ValueError: docs = flat(documents)                            # too many to check, but nobody checks them
@@ -327,12 +345,6 @@ class EosClient:
         else:
             f = d.get("sufficiency") if isinstance(d.get("sufficiency"), dict) else {}; a = d["recommendation"]["action"]
             r.update(enough=f.get("status") == "sufficient", action=a if a in KNOWN else "REVIEW", **dict(zip(("missing", "searches"), gaps_of(d))))
-        if docs:
-            P = [{"text": x["text"], "id": i, **{k: x[k] for k in ("title", "label", "valid_from", "valid_to") if k in x}} for i, x in enumerate(docs)]
-            b, _, _, _ = eos.call("POST", "/v2/before-answer", {"question": q, "passages": P, "options": {"injection_scan": True, "check_versions": True, "max_seconds": 20, "as_of": day}}, limit=30)
-            if b is not None and isinstance(b.get("properties"), dict):
-                c = b["properties"].get("clean"); E = c.get("evidence") if isinstance(c, dict) else None
-                r.update(instructions_checked=True, hidden_instructions=any(isinstance(x, dict) and str(x.get("check")).startswith("injected_instruction") for x in E or []))
         if d is not None and not r["enough"] and docs:
             ids = list(dict.fromkeys(x["source"]["id"] for x in docs if x.get("source", {}).get("id")))[:100]
             g, _, _, _ = eos.call("POST", "/v2/knowledge/facts", {"application": self.application, "statements": [s[:4000] for s in dict.fromkeys(r["missing"][:6] + r["searches"][:4] + [q]) if s.strip()], "question": q[:20000], "documents": ids, "as_of": day, "limit": 10}, limit=20)
@@ -340,8 +352,18 @@ class EosClient:
             for x in (g or {}).get("data") or []:
                 if isinstance(x, dict) and x.get("text") and " ".join(x["text"].split()) not in have and len(docs) < 64:
                     docs.append({"text": x["text"], "title": str(x.get("title") or ""), "source": {"id": str(x.get("document") or "graph")}}); r["added_from_graph"] += 1
+        if docs:
+            P = [{"text": x["text"], "id": i, **{k: x[k] for k in ("title", "label", "valid_from", "valid_to") if k in x}} for i, x in enumerate(docs)]
+            body = {"question": q, "passages": P, "options": {"injection_scan": True, "check_versions": True, "max_seconds": 20, "as_of": day, "clean_context": True}}
+            b, code, _, _ = eos.call("POST", "/v2/before-answer", body, limit=30)
+            if code == "unknown_option": del body["options"]["clean_context"]; b, _, _, _ = eos.call("POST", "/v2/before-answer", body, limit=30)     # EOS before 1.12: nothing is taken out
+            if b is not None and isinstance(b.get("properties"), dict):
+                c = b["properties"].get("clean"); E = c.get("evidence") if isinstance(c, dict) else None
+                r.update(instructions_checked=True, hidden_instructions=any(isinstance(x, dict) and str(x.get("check")).startswith("injected_instruction") for x in E or []))
+                docs = self._clean(docs, b.get("clean_context"), r)
         r["documents"] = docs
         t = "The sources are enough to answer." if r["enough"] else f"Not verified: {r['message']}" if r["error"] else "Information is missing."
+        n = len(r["removed"]); t += f"\n{n} passage{'s' * (n > 1)} taken out of the context: {', '.join(REASONS.get(x, x) for x in dict.fromkeys(y['reason'] for y in r['removed']))}." if n else ""
         r["text"] = t + "".join("\n- " + x for x in r["missing"][:6]) + ("\nHidden instructions were found in the documents." if r["hidden_instructions"] else "" if r["instructions_checked"] else "\nThe search for hidden instructions did not run.")
         return r
 

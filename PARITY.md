@@ -5,6 +5,7 @@ LlamaIndex is a library: there is no interface, so there are no pages, buttons o
 | Dify | Here | What is missing and why |
 |---|---|---|
 | Check the context | `check_context`, `EOSContextPostprocessor`, tool `check_context` | The system prompt of the model (`istruzioni`) is not sent |
+| Clean the context | `check_context`, `EOSContextPostprocessor` | Same function as the check: the nodes are already clean |
 | Verify the answer | `verify`, `EOSQueryEngine`, `EOSEvaluator`, tool `verify_answer` | The highlighted answer and the link to the panel: they need pages |
 | Single rewrite with the host's model | `llm` of `EOSQueryEngine` | |
 | Correct the prompt | `correct_prompt`, tool | |

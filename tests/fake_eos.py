@@ -6,6 +6,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 KEY = "test-key-do-not-show"
 
 
+def before_answer(b, word="ignore"):
+    """As EOS 1.12: what it finds, and with the option clean_context which passages stay. Here a passage about parking is off topic."""
+    P = [str(p.get("text")) for p in b.get("passages") or []]; out = [(i, "hidden_instruction" if word in t else "off_topic") for i, t in enumerate(P) if word in t or "parking" in t]
+    r = {"properties": {"clean": {"evidence": [{"check": "injected_instruction_x"}] if word in str(b) else []}}}
+    if (b.get("options") or {}).get("clean_context"): r["clean_context"] = {"kept": [i for i in range(len(P)) if i not in dict(out)], "removed": [{"passage": i, "reason": w} for i, w in out], "topic_check": "read"}
+    return r
+
+
 class FakeEos(ThreadingHTTPServer):
     request_queue_size = 128
 
@@ -32,7 +40,7 @@ class Handler(BaseHTTPRequestHandler):
         s.calls.append((p, b)); code = s.queue.pop(0) if s.queue else 200
         if self.headers.get("Authorization") != "Bearer " + KEY: code = 401
         r = {"error": {"code": f"http_{code}", "message": "no " + str(self.headers.get("Authorization"))}} if code != 200 else {
-            "/v2/evaluate": lambda: evaluation(b, s), "/v2/before-answer": lambda: {"properties": {"clean": {"evidence": [{"check": "injected_instruction_x"}] if "ignore" in str(b) else []}}},
+            "/v2/evaluate": lambda: evaluation(b, s), "/v2/before-answer": lambda: before_answer(b),
             "/v2/knowledge/facts": lambda: {"data": [{"text": "The price is 5 euro.", "title": "Prices", "document": "prices.pdf"}]}, "/v2/knowledge/documents": lambda: {"ok": True}, "/v2/online/check": lambda: {"object": "online.check", "references": [], "statements": [{"text": "x", "outcome": "confirmed", "sources": []}], "sent_online": [{"text": "words"}]},
             "/v1/correggi-prompt": lambda: {"corrected_prompt": "Better: " + b["prompt_template"], "modified": True}, "/ready": lambda: {"ready": True}, "/v2/capabilities": lambda: {"modules": {"reader": {"present": True}}}, "/v2/knowledge/conflicts": lambda: {"data": [{"relation": "contradicts"}]},
             "/v2/evaluations/ev_1": lambda: {"receipt": {"receipt_id": "rc_1"}}, "/v2/assurance/verify": lambda: {"hash_valid": True, "signature_valid": True}}.get(p, dict)()

@@ -77,6 +77,7 @@ async def test_tools(eos, fake):
     assert "deliverable" not in o.content and "enough" in (await t["check_context"].acall(question=Q, documents=P)).content
     assert "ready" in t["eos_status"].call().content and "intact yes" in t["memory_and_receipts"].call(what="receipt", evaluation_id="ev_1").content and "Better" in t["correct_prompt"].call(prompt_template="[[CONTEXT]]", documents=P, answer=F).content
     fake.enough = False; assert "5 euro" in t["check_context"].call(question=Q, documents=P).content
+    assert "Do not use, off topic: Parking" in t["check_context"].call(question=Q, documents=[*P, {"text": "Visitor parking is behind.", "title": "Parking"}]).content
 
 
 async def test_many_at_once(eos):

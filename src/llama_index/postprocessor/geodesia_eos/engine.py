@@ -44,7 +44,7 @@ def _text(r): return str(r) if r.response is not None else ""
 
 class EOSContextPostprocessor(BaseNodePostprocessor):
     """Checks the context before the answer: are the nodes enough, what is missing, hidden instructions.
-    When they are not enough it adds passages from the EOS graph. Put it last in node_postprocessors.
+    Takes out the nodes that are off topic, repeated or with hidden instructions; when they are not enough it adds passages from the EOS graph. Put it last in node_postprocessors.
     The result is in metadata["eos_context"] of the first node (the model does not see it) and, with EOSQueryEngine, in response.metadata["eos_context"]."""
 
     eos: Any = Field(exclude=True, description="GeodesiaEOS")
