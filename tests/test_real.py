@@ -34,7 +34,7 @@ def test_functions():
     v = eos.with_options(online_check=True).verify(Q, T, D); print(v["report"]); assert v["deliverable"] and "**Online check**" in v["report"]
     r = eos.check_context(Q, D); assert r["enough"] and r["instructions_checked"], r
     r = eos.check_context("What is the price of the medicine?", D); assert not r["enough"] and not r["error"], r
-    r = eos.check_context(Q, [Document(text="Visitors can park behind the building. The car park closes at 8 pm.", metadata={"title": "Parking"}), *D, D[0]]); assert r["context_cleaned"] and [x["reason"] for x in r["removed"]] == ["duplicate"] and len(r["documents"]) == len(D) + 1, r          # EOS 1.12: a repeated passage goes out, an off topic one stays
+    r = eos.check_context(Q, [Document(text="Visitors can park behind the building. The car park closes at 8 pm.", metadata={"title": "Parking"}), *D, Document(text=D[0].text, metadata={**D[0].metadata, "version": "2"})]); assert r["context_cleaned"] and [x["reason"] for x in r["removed"]] == ["duplicate"] and len(r["documents"]) == len(D) + 1, r          # EOS 1.12: the same text from another version of the file goes out (the client itself joins identical passages), an off topic one stays
     r = eos.correct_prompt("Use only this:\n[[CONTEXT]]\nAnswer.", D, F); assert r["verified"], r
     r = [eos.status(), *(eos.memory(w) for w in ("conflicts", "proposals", "history", "to_review"))]; assert not any(x["error"] for x in r), r
     assert GeodesiaEOS(api_key="wrong").verify(Q, T, D)["action"] == "NOT_VERIFIED"
