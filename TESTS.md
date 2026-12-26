@@ -1,6 +1,6 @@
 # What was tested
 
-26 December 2026. EOS 1.11.0, a real service, shared with other tests while these ran. Real model: Qwen3 4B, served by vLLM with the OpenAI interface.
+26 December 2026. EOS 1.11.0, a real service, shared with other tests while these ran. The unit tests and the tests with the real EOS and model were run again on the final version with EOS 1.11.1, and passed. Real model: Qwen3 4B, served by vLLM with the OpenAI interface.
 The package was built, installed from the wheel in a new environment, and tested from another folder.
 
 | | Result |
