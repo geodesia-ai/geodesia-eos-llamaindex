@@ -205,7 +205,7 @@ def status_line(v):
     """The first line, as in the Dify plugin."""
     if v["action"] == "OFF": return "**Without EOS** · nobody checked this answer"
     if v["action"] == "NOT_VERIFIED": return "**With EOS** · not verified: EOS gave no judgement"
-    return "**With EOS** · every sentence checked" + (" Think deeper: the same model read the sentences again in different ways." if v.get("think_deeper") else "")
+    return "**With EOS** · every sentence checked" + (". Think deeper: the same model read the sentences again in different ways." if v.get("think_deeper") else "")
 
 
 def sentence_lines(s):
