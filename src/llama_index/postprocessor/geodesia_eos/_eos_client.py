@@ -52,7 +52,8 @@ def documents_of(x):
     for d in flat(x):
         t = next((d[k] for k in ("text", "page_content", "content", "chunk") if isinstance(d.get(k), str) and d[k].strip()), "")
         if not t: continue
-        m = {**(d["metadata"] if isinstance(d.get("metadata"), dict) else {}), **{k: v for k, v in d.items() if k != "metadata"}}
+        e = d["source"] if isinstance(d.get("source"), dict) else {}                                      # a passage already in the form EOS reads
+        m = {"source_id": e.get("id"), "version": e.get("version"), "published_at": e.get("published_at"), **(d["metadata"] if isinstance(d.get("metadata"), dict) else {}), **{k: v for k, v in d.items() if k != "metadata"}}
         m = {str(k).strip().lower().replace(" ", "_").replace("-", "_"): v for k, v in m.items() if isinstance(v, (str, int)) and not isinstance(v, bool) and str(v).strip()}
         first = lambda *K: next((str(m[k]).strip() for k in K if k in m), "")
         path = first("file_path", "source", "file_name", "filename", "url")
@@ -265,6 +266,11 @@ def rewrite_prompt(q, docs, a, bad):
 
 
 BAD_DATE = "the date is not valid: write it as YYYY-MM-DD."
+def unthink(x):
+    """The answer without the reasoning that some models write before it."""
+    return re.sub(r"(?s)<think>.*?</think>", "", text_of(x)).strip()
+
+
 MODES = ("on", "think_deeper", "off")
 
 
@@ -283,7 +289,7 @@ class EosClient:
 
     def check_answer(self, question, answer, documents, as_of="", mode=None, online_check=None, rewrite=None):
         """-> dict: action, verified (EOS gave a judgement), deliverable, sentences, missing, searches, receipt_id, text (what to show), report (Markdown)."""
-        mode, online = mode or self.mode, self.online_check if online_check is None else online_check; q, a = text_of(question).strip(), text_of(answer).strip()
+        mode, online = mode or self.mode, self.online_check if online_check is None else online_check; q, a = text_of(question).strip(), unthink(answer)
         if mode not in MODES: raise ValueError(f"mode must be one of {MODES}")
         if mode == "off": v = {**view_of(None, "", "", [], a), "action": "OFF"}
         elif not a: v = view_of(None, "answer_required", "There is no answer to check.", [], a)
@@ -297,7 +303,7 @@ class EosClient:
     def _judge(self, q, docs, a, as_of, deeper, online, rewrite):
         eos = self._eos(); v = view_of(*eos.evaluate(request_for(q, docs, a, self.application, as_of, deeper)), a, docs); bad = [s for s in v["sentences"] if s["status"] != "verified"]
         if rewrite and v["verified"] and (v["action"] == "REGENERATE" or any(s["status"] == "blocked" or s["note"] for s in bad)) and eos.left() > 25:
-            try: b = re.sub(r"(?s)<think>.*?</think>", "", text_of(rewrite(rewrite_prompt(q, docs, a, bad)))).strip()
+            try: b = unthink(rewrite(rewrite_prompt(q, docs, a, bad)))
             except Exception: b = ""                                             # noqa: BLE001 - the first answer keeps its judgement
             if b:
                 w = view_of(*eos.evaluate(request_for(q, docs, b, self.application, as_of, deeper, 1)), b, docs)
@@ -309,7 +315,10 @@ class EosClient:
         """Before answering -> dict: enough, action, missing, searches, hidden_instructions, documents (with the passages added from the graph), text."""
         q, eos, day = text_of(question).strip(), self._eos(), day_of(as_of) or today()
         r = {"enough": False, "action": "NOT_VERIFIED", "missing": [], "searches": [], "hidden_instructions": False, "instructions_checked": False, "error": "", "message": "", "added_from_graph": 0, "documents": []}
-        if self.mode == "off": r.update(action="OFF", documents=documents_of(documents), text="EOS is off."); return r
+        if self.mode == "off":
+            try: docs = documents_of(documents)
+            except ValueError: docs = flat(documents)                            # too many to check, but nobody checks them
+            r.update(action="OFF", documents=docs, text="EOS is off."); return r
         if text_of(as_of).strip() and not day_of(as_of): r.update(error="invalid_date", message=BAD_DATE, text=f"Not verified: {BAD_DATE}"); return r
         try: docs = documents_of(documents)
         except ValueError as e: r.update(error="invalid_input", message=str(e), text=f"Not verified: {e}"); return r
@@ -337,13 +346,17 @@ class EosClient:
         return r
 
     def load_documents(self, documents):
-        """All the pieces of each document, in reading order, with file name or title -> the EOS knowledge graph."""
-        eos, D, rows, n, error = self._eos(), {}, flat(documents), 0, ""
-        for k in range(0, len(rows), 64):
-            for d in documents_of(rows[k:k + 64]):
+        """All the pieces of each document, in reading order, with file name or title -> the EOS knowledge graph. The time limit counts for each document."""
+        D, n, error = {}, 0, ""
+        for row in flat(documents):
+            try: P = documents_of([row])
+            except ValueError as e: error = str(e); break
+            for d in P:
                 i = d.get("source", {}).get("id") or "text-" + hashlib.sha256(d["text"].encode()).hexdigest()[:16]
                 D.setdefault(i, {"title": d.get("title") or i, "passages": []})["passages"].append(d["text"])
         for i, d in D.items():
+            if error: break
+            eos = self._eos()
             for k in range(0, len(d["passages"]), 200):
                 r, _, msg, _ = eos.call("PUT", "/v2/knowledge/documents", {"application": self.application, "documents": [{"id": i, "title": d["title"], "passages": d["passages"][k:k + 200], "append": k > 0}]})
                 if r is None: error = msg; break
