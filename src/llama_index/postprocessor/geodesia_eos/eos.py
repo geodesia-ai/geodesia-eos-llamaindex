@@ -66,7 +66,7 @@ class GeodesiaEOS:
     def check_context(self, question, documents, as_of=""):
         """Check the context, before the answer -> dict: enough, action, missing, searches, hidden_instructions, text, error,
         and documents, the ones to give to the model: your documents without those EOS took out, then the passages it added from the graph.
-        removed: what EOS took out (title, text, reason: off_topic, duplicate, hidden_instruction)."""
+        removed: what EOS took out (title, text, reason: duplicate, hidden_instruction)."""
         mine = _listed(documents)
         r = self._client.check_context(question, passages(mine) if self.on else [], as_of or self.as_of)
         mine = [d for d, p in zip(mine, passages(mine)) if stays(p, r)]

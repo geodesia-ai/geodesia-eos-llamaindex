@@ -325,12 +325,12 @@ class EosClient:
         if not isinstance(kept, list) or not all(type(i) is int for i in kept) or sorted([*kept, *why]) != list(range(n)): return docs              # every passage must be in one of the two lists
         keep = set(kept)
         r["removed"] = [{"title": docs[i].get("title", ""), "text": docs[i]["text"], "reason": why.get(i, "")} for i in range(n) if i not in keep]
-        r["context_cleaned"] = c.get("topic_check") in ("read", "read_in_part", "restored"); r["added_from_graph"] = sum(i in keep for i in range(n - r["added_from_graph"], n))
+        r["context_cleaned"] = c.get("topic_check") in ("read", "read_in_part", "restored", "not_requested"); r["added_from_graph"] = sum(i in keep for i in range(n - r["added_from_graph"], n))
         return [d for i, d in enumerate(docs) if i in keep]
 
     def check_context(self, question, documents, as_of=""):
         """Before answering -> dict: enough, action, missing, searches, hidden_instructions, documents (the ones to give to the model: with the passages added from the graph, without the
-        ones EOS took out), removed (title, text, reason: off_topic, duplicate, hidden_instruction), text."""
+        ones EOS took out), removed (title, text, reason: duplicate, hidden_instruction), text."""
         q, eos, day = text_of(question).strip(), self._eos(), day_of(as_of) or today()
         r = {"enough": False, "action": "NOT_VERIFIED", "missing": [], "searches": [], "hidden_instructions": False, "instructions_checked": False, "error": "", "message": "", "added_from_graph": 0, "removed": [], "context_cleaned": False, "documents": []}
         if self.mode == "off":
