@@ -35,3 +35,6 @@ The package was built, installed from the wheel in a new environment, and tested
     pytest
 
 `tests/test_real.py` is skipped unless `EOS_URL`, `EOS_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `MODEL` are set. It loads two short documents in the EOS application `llamaindex-test`.
+
+## 27 December 2026: new fields of EOS
+Parts of the question without an answer, suggestion, exception, required check that did not run, sentence not sent online, old text kept until the last piece of a document is in: all tested without network, with the shared cases. The shared Python client was also run on a real EOS that has these fields. NOT tested again inside the real host product after this change.

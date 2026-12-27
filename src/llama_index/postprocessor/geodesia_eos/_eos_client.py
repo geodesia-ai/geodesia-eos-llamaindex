@@ -161,7 +161,7 @@ REASONS = {"off_topic": "off topic", "duplicate": "repeated", "hidden_instructio
 ICONS = {"ACCEPT": "✅", "REGENERATE": "⛔", "ABSTAIN": "⛔"}
 MARKS = {"verified": "🟢", "blocked": "🔴", "unverified": "🟠"}
 ONLINE = {"confirmed": "🟢 **Confirmed online**", "not_confirmed": "🟠 **Not confirmed online**", "no_sources": "⚪ **No pages found**", "not_read": "⚪ **Pages found, not read**", "search_failed": "⚪ **The search did not work**", "search_off": "⚪ **Web search is off**", "found": "🟢 **Reference found**",
-          "details_differ": "🟠 **Reference found, but some details differ**", "retracted": "🔴 **Retracted article**", "doi_of_another_work": "🔴 **The DOI leads to another work**", "not_found": "🟠 **Reference not found**", "lookup_failed": "⚪ **Archives not reachable**"}
+          "details_differ": "🟠 **Reference found, but some details differ**", "retracted": "🔴 **Retracted article**", "doi_of_another_work": "🔴 **The DOI leads to another work**", "not_found": "🟠 **Reference not found**", "lookup_failed": "⚪ **Archives not reachable**", "not_sent": "🔒 **Not sent online: it has private data**"}
 
 
 def cited(s, docs):
@@ -177,9 +177,15 @@ def cited(s, docs):
 
 def note_of(s):
     """Why the second reading did not confirm the sentence, in EOS's words."""
-    k = {"named_source_not_confirmed": "named_source", "named_article_not_confirmed": "named_source", "graph_not_confirmed": "named_source", "question_scope_not_confirmed": "question_scope", "source_order_not_confirmed": "source_order"}.get(s.get("cause")); x = s.get(k) if k else None
+    k = {"named_source_not_confirmed": "named_source", "named_article_not_confirmed": "named_source", "graph_not_confirmed": "named_source", "question_scope_not_confirmed": "question_scope", "source_order_not_confirmed": "source_order",
+         "condition_count_not_confirmed": "conditions", "absence_not_proven": "text_check", "unit_not_in_source": "text_check"}.get(s.get("cause")); x = s.get(k) if k else None
     if not isinstance(x, dict): return ""
     g = x.get("graph"); return str(x.get("message") or (g.get("message") if isinstance(g, dict) else "") or "The second reading did not confirm it.")
+
+
+def said_of(s, k):
+    """The message of EOS beside the sentence: "suggestion" (what the document gives instead) or "exception" (what the source adds)."""
+    x = s.get(k); return str(x.get("message") or "") if isinstance(x, dict) else ""
 
 
 def graph_of(s):
@@ -191,19 +197,23 @@ def graph_of(s):
 
 def view_of(d, code, msg, off, answer, docs=()):
     """What EOS said, copied: nothing is judged here. An action not known here counts as REVIEW."""
-    if d is None: return {"action": "NOT_VERIFIED", "verified": False, "deliverable": False, "error": code, "message": msg, "sentences": [], "missing": [], "searches": [], "sufficiency": {}, "think_deeper": False, "options_off": off, "answer": answer, "safe_answer": "", "evaluation_id": "", "receipt_id": ""}
+    if d is None: return {"action": "NOT_VERIFIED", "verified": False, "deliverable": False, "error": code, "message": msg, "sentences": [], "missing": [], "searches": [], "sufficiency": {}, "think_deeper": False, "options_off": off, "answer": answer, "safe_answer": "", "not_deliverable": [], "unanswered": [], "evaluation_id": "", "receipt_id": ""}
     r = d["recommendation"]; a = r["action"] if r["action"] in ("ACCEPT", "RETRIEVE", "REGENERATE", "VERIFY", "REVIEW", "ABSTAIN") else "REVIEW"
-    S = [{"text": str(s.get("text") or ""), "status": s["status"] if s.get("status") in MARKS else "unverified", "cause": s.get("cause"), "support": s.get("support"), **dict(zip(("source", "source_title"), cited(s, docs))), "note": note_of(s), **dict(zip(("graph", "graph_text", "graph_title"), graph_of(s)))} for s in d.get("sentences") or [] if isinstance(s, dict)]
+    S = [{"text": str(s.get("text") or ""), "status": s["status"] if s.get("status") in MARKS else "unverified", "cause": s.get("cause"), "support": s.get("support"), **dict(zip(("source", "source_title"), cited(s, docs))), "note": note_of(s), "suggestion": said_of(s, "suggestion"), "exception": said_of(s, "exception"), **dict(zip(("graph", "graph_text", "graph_title"), graph_of(s)))} for s in d.get("sentences") or [] if isinstance(s, dict)]
     e, m = d.get("receipt") if isinstance(d.get("receipt"), dict) else {}, d.get("remediation") if isinstance(d.get("remediation"), dict) else {}; x = m.get("safe_answer"); miss, find = gaps_of(d); f = d.get("sufficiency") if isinstance(d.get("sufficiency"), dict) else {}
-    return {"action": a, "verified": True, "deliverable": a == "ACCEPT" and r.get("flagged") is False and r.get("status") == "OK", "error": "", "message": str(r.get("reason") or ""), "sentences": S, "missing": miss, "searches": find, "sufficiency": {k: f.get(k) for k in ("status", "score", "threshold")}, "think_deeper": bool(d.get("depth")), "options_off": off, "answer": answer,
-            "safe_answer": str(x.get("text") or "") if isinstance(x, dict) else "", "evaluation_id": str(d.get("evaluation_id") or ""), "receipt_id": str(e.get("receipt_id") or "")}
+    P = d.get("question_parts") if isinstance(d.get("question_parts"), dict) else {}; why = [w for w in r.get("not_deliverable") or [] if isinstance(w, str)]
+    return {"action": a, "verified": True, "deliverable": a == "ACCEPT" and r.get("flagged") is False and r.get("status") == "OK" and r.get("deliverable") is not False, "error": "", "message": str(r.get("reason") or ""), "sentences": S, "missing": miss, "searches": find, "sufficiency": {k: f.get(k) for k in ("status", "score", "threshold")}, "think_deeper": bool(d.get("depth")), "options_off": off, "answer": answer,
+            "safe_answer": str(x.get("text") or "") if isinstance(x, dict) else "", "not_deliverable": why, "unanswered": [str(p.get("text") or "") for p in P.get("parts") or [] if isinstance(p, dict) and p.get("state") == "unanswered"], "evaluation_id": str(d.get("evaluation_id") or ""), "receipt_id": str(e.get("receipt_id") or "")}
 
 
 def delivery(v):
     """The text for the person: the whole answer only when EOS accepts it without reserve."""
     if v["deliverable"]: return v["answer"]
     if v["action"] == "NOT_VERIFIED": return "⚠️ This answer was not verified: EOS gave no judgement.\n\n" + v["answer"]
-    if v["safe_answer"].strip(): return "I report only what the sources support:\n\n" + v["safe_answer"]
+    rest = "\n\nNot answered:" + "".join("\n- " + x for x in v["unanswered"]) if v["unanswered"] else ""
+    if v["action"] == "ACCEPT" and v["unanswered"] and v["not_deliverable"] == ["question_part_unanswered"]:                       # every sentence holds, but the question asked more
+        return "⚠️ This answers only a part of the question.\n\n" + v["answer"] + rest
+    if v["safe_answer"].strip(): return "I report only what the sources support:\n\n" + v["safe_answer"] + rest
     return "I cannot give a verified answer with the available sources." + "".join("\n- " + x for x in v["missing"][:5])
 
 
@@ -218,10 +228,11 @@ def sentence_lines(s):
     t = clean(s["text"], 400); d = f" — {clean(s['source_title'], 120)}" if s["source_title"] else ""
     if s["status"] == "verified":
         ok = s["graph"] == "confirmed"; n = s["source_title"] or (s["graph_title"] if ok else "")
-        return f"🟢 **Confirmed** — {t}" + (f"  \nFound in: {clean(n, 120)}" if n else "") + (" · checked again on the whole document" if ok else "")
+        return f"🟢 **Confirmed** — {t}" + (f"  \nFound in: {clean(n, 120)}" if n else "") + (" · checked again on the whole document" if ok else "") + (f"  \n⚠️ {clean(s['exception'], 400)}" if s["exception"] else "")
+    hint = f"\n\n💡 {clean(s['suggestion'], 400)}" if s["suggestion"] else ""
     if s["status"] == "blocked":
-        return f"🔴 **{ {'contradicts_context': 'Wrong', 'not_in_context': 'Not in the documents found'}.get(s['cause'], 'Stopped')}** — {t}" + (f"\n\n> The document says: «{clean(s['source'], 400)}»{d}" if s["source"] else "")
-    return f"🟠 **Not confirmed** — {t}" + (f"  \n{clean(s['note'], 400)}" if s["note"] else "") + (f"\n\n> The whole document says: «{clean(s['graph_text'], 400)}»" + (f" — {clean(s['graph_title'], 120)}" if s["graph_title"] else "") if s["note"] and s["graph_text"] else "")
+        return f"🔴 **{ {'contradicts_context': 'Wrong', 'not_in_context': 'Not in the documents found'}.get(s['cause'], 'Stopped')}** — {t}" + (f"\n\n> The document says: «{clean(s['source'], 400)}»{d}" if s["source"] else "") + hint
+    return f"🟠 **Not confirmed** — {t}" + (f"  \n{clean(s['note'], 400)}" if s["note"] else "") + (f"\n\n> The whole document says: «{clean(s['graph_text'], 400)}»" + (f" — {clean(s['graph_title'], 120)}" if s["graph_title"] else "") if s["note"] and s["graph_text"] else "") + hint
 
 
 def report(v):
@@ -232,6 +243,8 @@ def report(v):
     if v["verified"] and v["message"] == "not_localized": r.append("The answer does not hold as a whole, for example because it contradicts itself. EOS cannot tell which sentence is wrong.")
     if v["sentences"]: r += [f"**{sum(s['status'] == 'verified' for s in v['sentences'])} of {len(v['sentences'])} sentences confirmed by your documents**"] + [sentence_lines(s) for s in v["sentences"][:12]]
     if v.get("rewritten"): r.append("**What EOS corrected in the first draft**\n\n" + "\n".join(f"- 🔴 {clean(x)}" for x in v["rewritten"]))
+    if v["unanswered"]: r.append("**The answer does not cover the whole question**\n\n" + "\n".join("- " + clean(x, 240) for x in v["unanswered"]))
+    if "required_check_unavailable" in v["not_deliverable"]: r.append("A check that your rules require could not run, so this answer cannot be delivered as verified.")
     f = v.get("sufficiency") or {}
     if f.get("status") in ("sufficient", "insufficient"):
         r.append(("🟢 **Enough information was found to answer**" if f["status"] == "sufficient" else "🔴 **Not enough information was found to answer**") + (f"  \nrisk that something is missing: {f['score']:.2f}" + (f" (threshold {f['threshold']:.2f})" if isinstance(f.get("threshold"), (int, float)) else "") if isinstance(f.get("score"), (int, float)) else ""))
@@ -267,7 +280,7 @@ KNOWN = ("ACCEPT", "RETRIEVE", "REGENERATE", "VERIFY", "REVIEW", "ABSTAIN")
 
 def rewrite_prompt(q, docs, a, bad):
     S = "\n\n".join(f"[{i}] {d.get('title', '')}\n{d['text']}" for i, d in enumerate(docs, 1))
-    F = "\n".join(f"- {s['text']}" + (f" ({s['note']})" if s["note"] else f" (the source says: {s['source'][:400]})" if s["source"] else "") for s in bad)
+    F = "\n".join(f"- {s['text']}" + (f" ({s['note']})" if s["note"] else f" (the source says: {s['source'][:400]})" if s["source"] else "") + (f" ({s['suggestion']})" if s["suggestion"] else "") for s in bad)
     return f"Answer the question using only the sources. Reply in the language of the question, with the answer only.\n\n<sources>\n{S[:200000]}\n</sources>\n\nQuestion: {q}\n\nPrevious answer:\n{a}\n\nThese sentences of the previous answer do not hold. Correct them or leave them out:\n{F}"
 
 
@@ -369,7 +382,7 @@ class EosClient:
 
     def load_documents(self, documents):
         """All the pieces of each document, in reading order, with file name or title -> the EOS knowledge graph. The time limit counts for each document."""
-        D, n, error = {}, 0, ""
+        D, n, error, whole = {}, 0, "", True                                      # whole: the old text of a document stays until its last piece is in (EOS before that has no `complete`)
         for row in flat(documents):
             try: P = documents_of([row])
             except ValueError as e: error = str(e); break
@@ -380,7 +393,9 @@ class EosClient:
             if error: break
             eos = self._eos()
             for k in range(0, len(d["passages"]), 200):
-                r, _, msg, _ = eos.call("PUT", "/v2/knowledge/documents", {"application": self.application, "documents": [{"id": i, "title": d["title"], "passages": d["passages"][k:k + 200], "append": k > 0}]})
+                piece = {"id": i, "title": d["title"], "passages": d["passages"][k:k + 200], "append": k > 0, **({"complete": False} if whole and k + 200 < len(d["passages"]) else {})}
+                r, code, msg, _ = eos.call("PUT", "/v2/knowledge/documents", {"application": self.application, "documents": [piece]})
+                if code == "unknown_field" and piece.pop("complete", None) is False: whole = False; r, _, msg, _ = eos.call("PUT", "/v2/knowledge/documents", {"application": self.application, "documents": [piece]})
                 if r is None: error = msg; break
             if error: break
             n += 1
