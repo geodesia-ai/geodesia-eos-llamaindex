@@ -177,7 +177,7 @@ def cited(s, docs):
 
 def note_of(s):
     """Why the second reading did not confirm the sentence, in EOS's words."""
-    k = {"named_source_not_confirmed": "named_source", "graph_not_confirmed": "named_source", "question_scope_not_confirmed": "question_scope", "source_order_not_confirmed": "source_order"}.get(s.get("cause")); x = s.get(k) if k else None
+    k = {"named_source_not_confirmed": "named_source", "named_article_not_confirmed": "named_source", "graph_not_confirmed": "named_source", "question_scope_not_confirmed": "question_scope", "source_order_not_confirmed": "source_order"}.get(s.get("cause")); x = s.get(k) if k else None
     if not isinstance(x, dict): return ""
     g = x.get("graph"); return str(x.get("message") or (g.get("message") if isinstance(g, dict) else "") or "The second reading did not confirm it.")
 
