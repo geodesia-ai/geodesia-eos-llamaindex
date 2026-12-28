@@ -21,6 +21,6 @@ LlamaIndex is a library: there is no interface, so there are no pages, buttons o
 | EOS application name, EOS address, EOS key | `application`, `url`, `api_key`, option of `GeodesiaEOS` | |
 | Branches on the action | Your code, on `response.metadata["eos"]["action"]` | |
 | Round (`giro`) and case identifier (`caso`) | Not here: a query engine makes one round | EOS receives round 0, and 1 after the rewrite; no case identifier |
-| Language (`lingua`) | English | The shared report exists only in English |
+| Language | English | The same everywhere |
 | Button in the chat | Change the option for one request | No chat |
 | Pages: answer panel, Knowledge, Chat, Lab, Memory, Dashboard | | No interface |

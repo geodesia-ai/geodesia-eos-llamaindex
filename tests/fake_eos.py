@@ -42,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
         r = {"error": {"code": f"http_{code}", "message": "no " + str(self.headers.get("Authorization"))}} if code != 200 else {
             "/v2/evaluate": lambda: evaluation(b, s), "/v2/before-answer": lambda: before_answer(b),
             "/v2/knowledge/facts": lambda: {"data": [{"text": "The price is 5 euro.", "title": "Prices", "document": "prices.pdf"}]}, "/v2/knowledge/documents": lambda: {"ok": True}, "/v2/online/check": lambda: {"object": "online.check", "references": [], "statements": [{"text": "x", "outcome": "confirmed", "sources": []}], "sent_online": [{"text": "words"}]},
-            "/v1/correggi-prompt": lambda: {"corrected_prompt": "Better: " + b["prompt_template"], "modified": True}, "/ready": lambda: {"ready": True}, "/v2/capabilities": lambda: {"modules": {"reader": {"present": True}}}, "/v2/knowledge/conflicts": lambda: {"data": [{"relation": "contradicts"}]},
+            "/v1/correct-prompt": lambda: {"corrected_prompt": "Better: " + b["prompt_template"], "modified": True}, "/ready": lambda: {"ready": True}, "/v2/capabilities": lambda: {"modules": {"reader": {"present": True}}}, "/v2/knowledge/conflicts": lambda: {"data": [{"relation": "contradicts"}]},
             "/v2/evaluations/ev_1": lambda: {"receipt": {"receipt_id": "rc_1"}}, "/v2/assurance/verify": lambda: {"hash_valid": True, "signature_valid": True}}.get(p, dict)()
         d = json.dumps(r).encode(); self.send_response(code); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(d))); self.end_headers(); self.wfile.write(d)
 

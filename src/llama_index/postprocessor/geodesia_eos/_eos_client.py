@@ -471,7 +471,7 @@ class EosClient:
         except ValueError as e: code, msg = "invalid_input", str(e)
         if m.count("{{CONTEXT}}") != 1: code, msg = "invalid_template", "The prompt must contain [[CONTEXT]] exactly once."
         elif not docs: code, msg = code or "no_documents", msg or "No documents."
-        else: d, code, msg, _ = self._eos().call("POST", "/v1/correggi-prompt", {"prompt_template": m, "context": [{k: x[k] for k in ("text", "title", "label") if k in x} for x in docs], "answer": text_of(answer)})
+        else: d, code, msg, _ = self._eos().call("POST", "/v1/correct-prompt", {"prompt_template": m, "context": [{k: x[k] for k in ("text", "title", "label") if k in x} for x in docs], "answer": text_of(answer)})
         if d is not None and not isinstance(d.get("corrected_prompt"), str): d, code, msg = None, "eos_malformed", "EOS sent no corrected prompt"
         return {"text": (d["corrected_prompt"] if d else m).replace("{{CONTEXT}}", "[[CONTEXT]]"), "modified": bool(d and d.get("modified") is True), "verified": d is not None, "error": code, "message": msg}
 
