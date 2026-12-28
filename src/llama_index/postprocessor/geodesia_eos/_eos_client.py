@@ -179,7 +179,7 @@ def cited(s, docs):
 def note_of(s):
     """Why the second reading did not confirm the sentence, in EOS's words."""
     k = {"named_source_not_confirmed": "named_source", "named_article_not_confirmed": "named_source", "graph_not_confirmed": "named_source", "question_scope_not_confirmed": "question_scope", "source_order_not_confirmed": "source_order",
-         "condition_count_not_confirmed": "conditions", "absence_not_proven": "text_check", "unit_not_in_source": "text_check", "value_of_another_cell": "table_check", "another_version_differs": "version_check", "version_not_confirmed": "version_check"}.get(s.get("cause")); x = s.get(k) if k else None
+         "condition_count_not_confirmed": "conditions", "absence_not_proven": "text_check", "unit_not_in_source": "text_check", "value_of_another_cell": "table_check", "another_version_differs": "version_check", "version_not_confirmed": "version_check", "another_value_fits_better": "value_check"}.get(s.get("cause")); x = s.get(k) if k else None
     if not isinstance(x, dict): return ""
     g = x.get("graph"); return str(x.get("message") or (g.get("message") if isinstance(g, dict) else "") or "The second reading did not confirm it.")
 
@@ -212,7 +212,7 @@ def view_of(d, code, msg, off, answer, docs=()):
     P = d.get("question_parts") if isinstance(d.get("question_parts"), dict) else {}; why = [w for w in r.get("not_deliverable") or [] if isinstance(w, str)]
     ok, old = may_deliver(r, S)
     return {"action": a, "verified": True, "deliverable": ok, "limited": old, "error": "", "message": str(r.get("reason") or ""), "sentences": S, "missing": miss, "searches": find, "sufficiency": {k: f.get(k) for k in ("status", "score", "threshold")}, "think_deeper": bool(d.get("depth")), "options_off": off, "answer": answer,
-            "safe_answer": str(x.get("text") or "") if isinstance(x, dict) else "", "not_deliverable": why, "unanswered": [str(p.get("text") or "") for p in P.get("parts") or [] if isinstance(p, dict) and p.get("state") == "unanswered"], "evaluation_id": str(d.get("evaluation_id") or ""), "receipt_id": str(e.get("receipt_id") or "")}
+            "safe_answer": str(x.get("text") or "") if isinstance(x, dict) else "", "not_deliverable": why, "unanswered": [str(p.get("message") or p.get("text") or "") for p in P.get("parts") or [] if isinstance(p, dict) and p.get("state") == "unanswered"], "evaluation_id": str(d.get("evaluation_id") or ""), "receipt_id": str(e.get("receipt_id") or "")}
 
 
 def delivery(v):
