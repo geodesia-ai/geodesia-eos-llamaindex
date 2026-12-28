@@ -179,7 +179,7 @@ def cited(s, docs):
 def note_of(s):
     """Why the second reading did not confirm the sentence, in EOS's words."""
     k = {"named_source_not_confirmed": "named_source", "named_article_not_confirmed": "named_source", "graph_not_confirmed": "named_source", "question_scope_not_confirmed": "question_scope", "source_order_not_confirmed": "source_order",
-         "condition_count_not_confirmed": "conditions", "absence_not_proven": "text_check", "unit_not_in_source": "text_check", "value_of_another_cell": "table_check"}.get(s.get("cause")); x = s.get(k) if k else None
+         "condition_count_not_confirmed": "conditions", "absence_not_proven": "text_check", "unit_not_in_source": "text_check", "value_of_another_cell": "table_check", "another_version_differs": "version_check"}.get(s.get("cause")); x = s.get(k) if k else None
     if not isinstance(x, dict): return ""
     g = x.get("graph"); return str(x.get("message") or (g.get("message") if isinstance(g, dict) else "") or "The second reading did not confirm it.")
 
@@ -212,8 +212,9 @@ def delivery(v):
     if v["deliverable"]: return v["answer"]
     if v["action"] == "NOT_VERIFIED": return "⚠️ This answer was not verified: EOS gave no judgement.\n\n" + v["answer"]
     rest = "\n\nNot answered:" + "".join("\n- " + x for x in v["unanswered"]) if v["unanswered"] else ""
-    if v["action"] == "ACCEPT" and v["unanswered"] and v["not_deliverable"] == ["question_part_unanswered"]:                       # every sentence holds, but the question asked more
-        return "⚠️ This answers only a part of the question.\n\n" + v["answer"] + rest
+    if v["action"] == "ACCEPT" and v["not_deliverable"] and set(v["not_deliverable"]) <= {"question_part_unanswered", "exception_left_out"}:      # every sentence holds, but something is left out
+        left = [s["exception"] for s in v["sentences"] if s["exception"]]
+        return "⚠️ " + ("This answers only a part of the question." if v["unanswered"] else "This answer leaves out an exception.") + "\n\n" + v["answer"] + ("\n\nLeft out:" + "".join("\n- " + x for x in left) if left else "") + rest
     if v["safe_answer"].strip(): return "I report only what the sources support:\n\n" + v["safe_answer"] + rest
     return "I cannot give a verified answer with the available sources." + "".join("\n- " + x for x in v["missing"][:5])
 
