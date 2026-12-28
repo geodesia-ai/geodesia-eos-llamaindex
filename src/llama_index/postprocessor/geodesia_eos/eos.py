@@ -84,9 +84,10 @@ class GeodesiaEOS:
         """Correct the prompt. prompt_template holds [[CONTEXT]] (or {{CONTEXT}}) exactly once -> dict: text, modified, verified, error, message."""
         return self._client.correct_prompt(prompt_template, passages(documents), without_thinking(answer))
 
-    def load_documents(self, documents):
-        """Load documents into the EOS graph: all the pieces of each document, in reading order, as Documents or as nodes. A file name or a title in the metadata tells which document they belong to."""
-        return self._client.load_documents(passages(documents))
+    def load_documents(self, documents, originals=None):
+        """Load documents into the EOS graph: all the pieces of each document, in reading order, as Documents or as nodes. A file name or a title in the metadata tells which document they belong to.
+        originals: {file name or title: path or bytes} of the PDF, HTML or Markdown files; EOS 1.14+ reads headings, pages and tables from them and does not keep them."""
+        return self._client.load_documents(passages(documents), originals)
 
     def memory(self, what="conflicts"):
         """What EOS remembers of this application: conflicts, proposals, history or to_review."""

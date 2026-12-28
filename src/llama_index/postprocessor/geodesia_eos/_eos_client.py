@@ -1,6 +1,7 @@
 """Geodesia EOS: the client shared by the Python integrations (copied into each repository, kept identical).
 
 EOS alone judges. When EOS cannot be reached the outcome is NOT_VERIFIED, never "verified"; an action not known here counts as REVIEW."""
+import base64
 import hashlib
 import json
 import os
@@ -293,6 +294,38 @@ def unthink(x):
 MODES = ("on", "think_deeper", "off")
 
 
+ORIGINALS = {".pdf": "pdf", ".html": "html", ".htm": "html", ".md": "markdown", ".markdown": "markdown"}
+ORIGINAL_BYTES, WITH_ORIGINAL, ALONE = 11_000_000, 2000, 200                   # the largest file of one call; pieces in the call that carries the file; pieces in the others
+
+
+def original_of(name, x):
+    """A path or the bytes of a file -> ({kind, content}, "") as EOS wants it, or (None, why not)."""
+    kind = ORIGINALS.get(os.path.splitext(str(name))[1].lower())
+    if isinstance(x, (str, os.PathLike)):
+        kind = kind or ORIGINALS.get(os.path.splitext(str(x))[1].lower())
+        if not kind: return None, "only PDF, HTML and Markdown files are read"
+        try:
+            if os.path.getsize(x) > ORIGINAL_BYTES: return None, "the file is larger than 11 MB"
+            with open(x, "rb") as f: x = f.read()
+        except OSError as e: return None, f"the file cannot be read ({type(e).__name__})"
+    x = bytes(x)
+    if x[:5] == b"%PDF-": kind = "pdf"
+    if not kind: return None, "only PDF, HTML and Markdown files are read"
+    if len(x) > ORIGINAL_BYTES: return None, "the file is larger than 11 MB"
+    if not x.strip(): return None, "the file is empty"
+    return {"kind": kind, "content": base64.b64encode(x).decode() if kind == "pdf" else x.decode("utf-8", "replace")}, ""
+
+
+def said_of_file(a):
+    """What EOS read of a file, in words. What it could not read is said first."""
+    n = lambda k: a[k] if isinstance(a.get(k), int) else len(a.get(k) or [])
+    bad = [f"{n(k)} {w}" for k, w in (("unread_pages", "pages not read"), ("pages_with_unread_tables", "pages with a table not read"), ("unreadable_cells", "table cells not readable"), ("coarse_pages", "pages scanned below 140 dpi: check their numbers")) if n(k)]
+    return "headings and tables read from the file" + (f", {n('scanned_pages')} pages are scans" if n("scanned_pages") else "") + (", " + ", ".join(bad) if bad else "") + "."
+
+
+def file_name(x): return re.split(r"[\\/]", str(x))[-1]
+
+
 class EosClient:
     """The functions of every Geodesia EOS plugin. url and api_key default to EOS_URL and EOS_API_KEY.
     rewrite = function prompt -> text (your model), used at most once, only when EOS stops something."""
@@ -380,8 +413,10 @@ class EosClient:
         r["text"] = t + "".join("\n- " + x for x in r["missing"][:6]) + ("\nHidden instructions were found in the documents." if r["hidden_instructions"] else "" if r["instructions_checked"] else "\nThe search for hidden instructions did not run.")
         return r
 
-    def load_documents(self, documents):
-        """All the pieces of each document, in reading order, with file name or title -> the EOS knowledge graph. The time limit counts for each document."""
+    def load_documents(self, documents, originals=None):
+        """All the pieces of each document, in reading order, with file name or title -> the EOS knowledge graph. The time limit counts for each document.
+        originals: {file name, title or id of the document: path or bytes}, PDF, HTML or Markdown. EOS (1.14+) reads headings, pages and tables from the file and does not keep it.
+        A file that cannot be used never stops the loading: the pieces go alone and without_original says why."""
         D, n, error, whole = {}, 0, "", True                                      # whole: the old text of a document stays until its last piece is in (EOS before that has no `complete`)
         for row in flat(documents):
             try: P = documents_of([row])
@@ -389,17 +424,30 @@ class EosClient:
             for d in P:
                 i = d.get("source", {}).get("id") or "text-" + hashlib.sha256(d["text"].encode()).hexdigest()[:16]
                 D.setdefault(i, {"title": d.get("title") or i, "passages": []})["passages"].append(d["text"])
+        files, about, without = {}, {}, {}
+        for name, x in (originals or {}).items():
+            mine = [i for i, d in D.items() if name in (i, d["title"])] or [i for i, d in D.items() if file_name(name) in (file_name(i), file_name(d["title"]))]
+            if len(mine) == 1: files[mine[0]] = (name, x)
+            else: without[str(name)] = "no document has this name" if not mine else "more than one document has this name"
         for i, d in D.items():
             if error: break
-            eos = self._eos()
-            for k in range(0, len(d["passages"]), 200):
-                piece = {"id": i, "title": d["title"], "passages": d["passages"][k:k + 200], "append": k > 0, **({"complete": False} if whole and k + 200 < len(d["passages"]) else {})}
-                r, code, msg, _ = eos.call("PUT", "/v2/knowledge/documents", {"application": self.application, "documents": [piece]})
-                if code == "unknown_field" and piece.pop("complete", None) is False: whole = False; r, _, msg, _ = eos.call("PUT", "/v2/knowledge/documents", {"application": self.application, "documents": [piece]})
+            eos = self._eos(); put = lambda piece: eos.call("PUT", "/v2/knowledge/documents", {"application": self.application, "documents": [piece]})
+            o, why = original_of(*files[i]) if i in files else (None, ""); k = 0
+            if why: without[i] = why
+            while k < len(d["passages"]):
+                step = WITH_ORIGINAL if o else ALONE
+                piece = {"id": i, "title": d["title"], "passages": d["passages"][k:k + step], "append": k > 0, **({"complete": False} if whole and k + step < len(d["passages"]) else {}), **({"original": o} if o else {})}
+                r, code, msg, field = put(piece)
+                if r is None and o and code not in ("eos_unreachable", "invalid_url", "unauthorized", "invalid_api_key", "scope_not_allowed"):
+                    without[i] = "EOS before 1.14 does not read files" if code == "unknown_field" and field.endswith("original") else msg; o = None; continue      # again, the pieces alone
+                if code == "unknown_field" and piece.pop("complete", None) is False: whole = False; r, _, msg, _ = put(piece)
                 if r is None: error = msg; break
+                if o: about[i] = (r.get("structures") or {}).get(i) or {}; o = None
+                k += step
             if error: break
             n += 1
-        return {"text": f"{n} of {len(D)} documents in the graph \"{self.application}\"." + (f" Stopped: {error}" if error else ""), "documents": n, "found": len(D), "complete": bool(D) and not error, "error": error, "application": self.application}
+        text = f"{n} of {len(D)} documents in the graph \"{self.application}\"." + (f" Stopped: {error}" if error else "") + "".join(f"\n- {i}: " + said_of_file(a) for i, a in about.items()) + "".join(f"\n- {i}: file not used, {w}." for i, w in without.items())
+        return {"text": text, "documents": n, "found": len(D), "complete": bool(D) and not error, "error": error, "application": self.application, "structures": about, "without_original": without}
 
     def correct_prompt(self, prompt_template, documents, answer):
         """prompt_template has [[CONTEXT]] (or {{CONTEXT}}) exactly once -> dict: text (the documents already in place), modified, verified, error, message."""

@@ -16,7 +16,7 @@ D = [Document(text="The recommended duration of treatment is 10 to 14 days.", me
 
 
 def test_client_is_the_shared_one():
-    assert hashlib.sha256(pathlib.Path(client.__file__).read_bytes()).hexdigest() == "0769ab0f244bc665b8dd158bf5a544dd68ef1c311af840614f7e4f56f873796d"
+    assert hashlib.sha256(pathlib.Path(client.__file__).read_bytes()).hexdigest() == "a0837f374f348a26992126123dd2522c141149b806844d9c2692c3718a1baf66"
 
 
 @pytest.mark.parametrize("case", GOLDEN, ids=[c["name"] for c in GOLDEN])

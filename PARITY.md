@@ -12,6 +12,7 @@ LlamaIndex is a library: there is no interface, so there are no pages, buttons o
 | Memory and receipts (Conflicts, Proposals, History, Reviews to do, Signed receipt) | `memory`, `receipt`, tool `memory_and_receipts` | Read only. Proposals are approved in EOS or in the pages of the Dify plugin |
 | EOS status | `status`, tool `eos_status` | |
 | Load documents | `load_documents`, tool only with `load=True` | Not automatic: a library has no background work. Call it when your documents change |
+| Tables and scans read from the original file | `originals` of `load_documents` | You give the files: a library does not know where they are |
 | EOS – Epistemic Operating System | `eos`, option of `GeodesiaEOS` | |
 | Think deeper | `think_deeper`, option of `GeodesiaEOS` | |
 | Online check | `online_check`, option of `GeodesiaEOS` | |
