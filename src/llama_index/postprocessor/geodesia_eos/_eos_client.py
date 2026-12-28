@@ -179,7 +179,7 @@ def cited(s, docs):
 def note_of(s):
     """Why the second reading did not confirm the sentence, in EOS's words."""
     k = {"named_source_not_confirmed": "named_source", "named_article_not_confirmed": "named_source", "graph_not_confirmed": "named_source", "question_scope_not_confirmed": "question_scope", "source_order_not_confirmed": "source_order",
-         "condition_count_not_confirmed": "conditions", "absence_not_proven": "text_check", "unit_not_in_source": "text_check", "value_of_another_cell": "table_check", "another_version_differs": "version_check"}.get(s.get("cause")); x = s.get(k) if k else None
+         "condition_count_not_confirmed": "conditions", "absence_not_proven": "text_check", "unit_not_in_source": "text_check", "value_of_another_cell": "table_check", "another_version_differs": "version_check", "version_not_confirmed": "version_check"}.get(s.get("cause")); x = s.get(k) if k else None
     if not isinstance(x, dict): return ""
     g = x.get("graph"); return str(x.get("message") or (g.get("message") if isinstance(g, dict) else "") or "The second reading did not confirm it.")
 
@@ -196,14 +196,22 @@ def graph_of(s):
     return (o, str(f.get("fact") or ""), str(f.get("title") or "")) if o in ("confirmed", "not_confirmed") else ("", "", "")
 
 
+def may_deliver(r, S):
+    """(can the answer be given as verified, does this EOS not say it itself). Only the exact values of the contract count: a missing or odd one is a no. An EOS before 1.14 has no such field: its sentences must all be verified, and the report says so."""
+    if r.get("action") != "ACCEPT" or r.get("flagged") is not False or r.get("status") != "OK": return False, False
+    if "deliverable" in r or "not_deliverable" in r: return r.get("deliverable") is True and r.get("not_deliverable", []) == [], False
+    ok = bool(S) and all(s["status"] == "verified" for s in S); return ok, ok
+
+
 def view_of(d, code, msg, off, answer, docs=()):
     """What EOS said, copied: nothing is judged here. An action not known here counts as REVIEW."""
-    if d is None: return {"action": "NOT_VERIFIED", "verified": False, "deliverable": False, "error": code, "message": msg, "sentences": [], "missing": [], "searches": [], "sufficiency": {}, "think_deeper": False, "options_off": off, "answer": answer, "safe_answer": "", "not_deliverable": [], "unanswered": [], "evaluation_id": "", "receipt_id": ""}
+    if d is None: return {"action": "NOT_VERIFIED", "verified": False, "deliverable": False, "limited": False, "error": code, "message": msg, "sentences": [], "missing": [], "searches": [], "sufficiency": {}, "think_deeper": False, "options_off": off, "answer": answer, "safe_answer": "", "not_deliverable": [], "unanswered": [], "evaluation_id": "", "receipt_id": ""}
     r = d["recommendation"]; a = r["action"] if r["action"] in ("ACCEPT", "RETRIEVE", "REGENERATE", "VERIFY", "REVIEW", "ABSTAIN") else "REVIEW"
     S = [{"text": str(s.get("text") or ""), "status": s["status"] if s.get("status") in MARKS else "unverified", "cause": s.get("cause"), "support": s.get("support"), **dict(zip(("source", "source_title"), cited(s, docs))), "note": note_of(s), "suggestion": said_of(s, "suggestion"), "exception": said_of(s, "exception"), **dict(zip(("graph", "graph_text", "graph_title"), graph_of(s)))} for s in d.get("sentences") or [] if isinstance(s, dict)]
     e, m = d.get("receipt") if isinstance(d.get("receipt"), dict) else {}, d.get("remediation") if isinstance(d.get("remediation"), dict) else {}; x = m.get("safe_answer"); miss, find = gaps_of(d); f = d.get("sufficiency") if isinstance(d.get("sufficiency"), dict) else {}
     P = d.get("question_parts") if isinstance(d.get("question_parts"), dict) else {}; why = [w for w in r.get("not_deliverable") or [] if isinstance(w, str)]
-    return {"action": a, "verified": True, "deliverable": a == "ACCEPT" and r.get("flagged") is False and r.get("status") == "OK" and r.get("deliverable") is not False, "error": "", "message": str(r.get("reason") or ""), "sentences": S, "missing": miss, "searches": find, "sufficiency": {k: f.get(k) for k in ("status", "score", "threshold")}, "think_deeper": bool(d.get("depth")), "options_off": off, "answer": answer,
+    ok, old = may_deliver(r, S)
+    return {"action": a, "verified": True, "deliverable": ok, "limited": old, "error": "", "message": str(r.get("reason") or ""), "sentences": S, "missing": miss, "searches": find, "sufficiency": {k: f.get(k) for k in ("status", "score", "threshold")}, "think_deeper": bool(d.get("depth")), "options_off": off, "answer": answer,
             "safe_answer": str(x.get("text") or "") if isinstance(x, dict) else "", "not_deliverable": why, "unanswered": [str(p.get("text") or "") for p in P.get("parts") or [] if isinstance(p, dict) and p.get("state") == "unanswered"], "evaluation_id": str(d.get("evaluation_id") or ""), "receipt_id": str(e.get("receipt_id") or "")}
 
 
@@ -237,6 +245,12 @@ def sentence_lines(s):
     return f"🟠 **Not confirmed** — {t}" + (f"  \n{clean(s['note'], 400)}" if s["note"] else "") + (f"\n\n> The whole document says: «{clean(s['graph_text'], 400)}»" + (f" — {clean(s['graph_title'], 120)}" if s["graph_title"] else "") if s["note"] and s["graph_text"] else "") + hint
 
 
+WHY_NOT = {"required_check_unavailable": "A check that your rules require could not run, so this answer cannot be delivered as verified.",
+           "question_not_fully_checked": "The question asks for more things than EOS could check, so this answer cannot be delivered as verified.",
+           "table_check_unavailable": "The tables of your documents could not be read for this check, so this answer cannot be delivered as verified."}
+OLD_EOS = "This version of EOS does not say whether something is missing from the answer. Update EOS for a complete check."
+
+
 def report(v):
     """The result for the person, in Markdown: same words, marks and order as the Dify plugin."""
     if v["action"] == "OFF": return status_line(v)
@@ -246,7 +260,7 @@ def report(v):
     if v["sentences"]: r += [f"**{sum(s['status'] == 'verified' for s in v['sentences'])} of {len(v['sentences'])} sentences confirmed by your documents**"] + [sentence_lines(s) for s in v["sentences"][:12]]
     if v.get("rewritten"): r.append("**What EOS corrected in the first draft**\n\n" + "\n".join(f"- 🔴 {clean(x)}" for x in v["rewritten"]))
     if v["unanswered"]: r.append("**The answer does not cover the whole question**\n\n" + "\n".join("- " + clean(x, 240) for x in v["unanswered"]))
-    if "required_check_unavailable" in v["not_deliverable"]: r.append("A check that your rules require could not run, so this answer cannot be delivered as verified.")
+    r += [t for k, t in WHY_NOT.items() if k in v["not_deliverable"]] + [OLD_EOS] * bool(v.get("limited"))
     f = v.get("sufficiency") or {}
     if f.get("status") in ("sufficient", "insufficient"):
         r.append(("🟢 **Enough information was found to answer**" if f["status"] == "sufficient" else "🔴 **Not enough information was found to answer**") + (f"  \nrisk that something is missing: {f['score']:.2f}" + (f" (threshold {f['threshold']:.2f})" if isinstance(f.get("threshold"), (int, float)) else "") if isinstance(f.get("score"), (int, float)) else ""))
