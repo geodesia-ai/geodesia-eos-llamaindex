@@ -1,3 +1,29 @@
+<p align="center">
+  <a href="https://www.geodesia.ai"><img src="https://raw.githubusercontent.com/geodesia-ai/geodesia-eos-llamaindex/main/assets/banner.png" alt="Geodesia EOS for LlamaIndex: every sentence of an AI answer, checked against your documents" width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.geodesia.ai"><img src="https://img.shields.io/badge/website-www.geodesia.ai-0b1b3a?style=for-the-badge" alt="www.geodesia.ai"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/plugin_licence-Apache_2.0-e8b756?style=for-the-badge" alt="Apache 2.0"></a>
+</p>
+
+## What is Geodesia EOS?
+
+**EOS, the Epistemic Operating System**, is self-hosted software that stands between your AI assistant and its user. An assistant can sound sure and be wrong: a value taken from a similar product, a rule from the wrong article, a fact that is not in your documents at all. EOS checks the answer before anyone relies on it.
+
+| Step | What EOS does |
+|---|---|
+| Before the answer | Says whether the passages found are enough, and what to search for |
+| After the answer | Judges every sentence: **supported**, **contradicted** or **not in your documents**, with the source |
+| When something is wrong | Has the answer rewritten, then checks it again |
+| For the record | Can keep a signed receipt of each check |
+
+It works with any language model and runs on your own server, so your documents stay with you. This repository is the **LlamaIndex** integration. It needs a running EOS service.
+
+**Learn more at [www.geodesia.ai](https://www.geodesia.ai).**
+
+---
+
 # Geodesia EOS for LlamaIndex
 
 Every sentence of an AI answer is checked against your documents by Geodesia EOS. When a sentence does not hold, it is stopped or rewritten once.
@@ -145,4 +171,4 @@ In a passage of plain text a table loses its rows and columns. With the original
 
 Tested versions and what was not tested: [TESTS.md](TESTS.md). Differences from the Dify plugin: [PARITY.md](PARITY.md).
 
-Licence: not yet chosen.
+Licence: **Apache 2.0**, see [LICENSE](LICENSE). It covers this integration only: the Geodesia EOS service it connects to is a commercial product, see [www.geodesia.ai](https://www.geodesia.ai).
