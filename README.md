@@ -38,7 +38,7 @@ All judgements come from your EOS service (Epistemic Operating System). This pac
 
 ## Requirements
 
-- A running EOS service (tested with 1.11) and its key.
+- A running EOS service, version 1.14 or later, and its key.
 - Python 3.11 or newer, `llama-index-core` 0.14.
 
 ## Install
@@ -116,13 +116,13 @@ With a recent EOS the report also says:
 - **A check that your rules require could not run:** the answer is not delivered as verified.
 - **🔒 Not sent online:** the online check found private data (an e-mail address, a phone number, a key, a term on your list) and kept the sentence inside.
 
-An older EOS does not say these things, and everything else works as before.
+An answer is delivered as verified only when EOS says that it can be. EOS says so from version 1.14: with an older one every answer carries a notice, so update EOS first.
 
 ## The clean context
 
 Before the model reads them, EOS takes out of the passages found those that are **repeated** or carry **hidden instructions**, and says which and why in `response.metadata["eos_context"]["removed"]`.
 
-- EOS decides, not the plugin. It needs EOS 1.12 or later: with an earlier one, or if EOS does not reply, nothing is taken out and `context_cleaned` is false.
+- EOS decides, not the plugin. If EOS does not reply, nothing is taken out and `context_cleaned` is false.
 - Passages that are off topic stay. Taking them out did not make the answers better in our test: out of 400 questions 19 answers got better and 24 got worse, read blind by an AI.
 - A passage on the same subject but about another case (for example the dose for children when the question is about adults) counts as on topic. The check of the answer looks at that.
 
@@ -158,7 +158,7 @@ In a passage of plain text a table loses its rows and columns. With the original
 
 `eos.load_documents(pieces, originals={"manual.pdf": "/data/manual.pdf"})`. The name must be the file name or the title of the pieces; the file can be a path or bytes. In the answer, `structures` says what EOS read and `without_original` why a file was not used.
 
-- It needs EOS 1.14 or later. With an older EOS, or a file it cannot use, the text is loaded alone, as before.
+- With a file that EOS cannot use, the text is loaded alone.
 - **PDF, HTML and Markdown**, up to 11 MB and 2,000 passages for each document. Word and Excel files are not read: export them to PDF.
 - What EOS cannot read with certainty is marked as not readable and never used to confirm a sentence.
 - For scanned pages use 200 dpi or more. Below 140 dpi EOS says that the scan is coarse.

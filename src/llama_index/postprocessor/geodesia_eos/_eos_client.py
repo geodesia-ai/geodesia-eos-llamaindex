@@ -197,10 +197,10 @@ def graph_of(s):
 
 
 def may_deliver(r, S):
-    """(can the answer be given as verified, does this EOS not say it itself). Only the exact values of the contract count: a missing or odd one is a no. An EOS before 1.14 has no such field: its sentences must all be verified, and the report says so."""
+    """(can the answer be given as verified, does this EOS not say it itself). Only the exact values of the contract count: a missing or odd one is a no. An EOS that says nothing about it is never taken for a yes: the report says so."""
     if r.get("action") != "ACCEPT" or r.get("flagged") is not False or r.get("status") != "OK": return False, False
     if "deliverable" in r or "not_deliverable" in r: return r.get("deliverable") is True and r.get("not_deliverable", []) == [], False
-    ok = bool(S) and all(s["status"] == "verified" for s in S); return ok, ok
+    return False, True
 
 
 def view_of(d, code, msg, off, answer, docs=()):
@@ -218,6 +218,7 @@ def view_of(d, code, msg, off, answer, docs=()):
 def delivery(v):
     """The text for the person: the whole answer only when EOS accepts it without reserve."""
     if v["deliverable"]: return v["answer"]
+    if v["limited"]: return f"⚠️ {OLD_EOS}\n\n" + v["answer"]
     if v["action"] == "NOT_VERIFIED": return "⚠️ This answer was not verified: EOS gave no judgement.\n\n" + v["answer"]
     rest = "\n\nNot answered:" + "".join("\n- " + x for x in v["unanswered"]) if v["unanswered"] else ""
     if v["action"] == "ACCEPT" and v["not_deliverable"] and set(v["not_deliverable"]) <= {"question_part_unanswered", "exception_left_out"}:      # every sentence holds, but something is left out
@@ -248,7 +249,7 @@ def sentence_lines(s):
 WHY_NOT = {"required_check_unavailable": "A check that your rules require could not run, so this answer cannot be delivered as verified.",
            "question_not_fully_checked": "The question asks for more things than EOS could check, so this answer cannot be delivered as verified.",
            "table_check_unavailable": "The tables of your documents could not be read for this check, so this answer cannot be delivered as verified."}
-OLD_EOS = "This version of EOS does not say whether something is missing from the answer. Update EOS for a complete check."
+OLD_EOS = "This version of EOS does not say whether the answer can be given as verified. Check it, or update EOS."
 
 
 def report(v):

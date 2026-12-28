@@ -28,7 +28,7 @@ class FakeEos(ThreadingHTTPServer):
 def evaluation(b, s):
     parts = [x.strip() + "." for x in b.get("answer", "").split(".") if x.strip()]; bad = [x for x in parts if "60 days" in x]
     S = [{"text": x, "status": "blocked", "cause": "contradicts_context", "support": .01, "checks": [{"source": {"document": 0, "start": 0, "end": 10}}]} if x in bad else {"text": x, "status": "verified", "support": .99, "evidence": {"document": 0, "start": 0, "end": 10}} for x in parts]
-    return {"object": "eos.evaluation", "evaluation_id": "ev_1", "recommendation": {"action": s.action or ("REGENERATE" if bad else "ACCEPT" if s.enough else "RETRIEVE"), "flagged": bool(bad), "status": "OK", "reason": "r"}, "sentences": S, "receipt": {"receipt_id": "rc_1"},
+    return {"object": "eos.evaluation", "evaluation_id": "ev_1", "recommendation": {"action": s.action or ("REGENERATE" if bad else "ACCEPT" if s.enough else "RETRIEVE"), "flagged": bool(bad), "status": "OK", "reason": "r", "deliverable": not (s.action or bad or not s.enough), "not_deliverable": ["action"] if s.action or bad or not s.enough else []}, "sentences": S, "receipt": {"receipt_id": "rc_1"},
             "sufficiency": {"status": "sufficient" if s.enough else "insufficient", "score": .1, "threshold": .5, "missing_facts": [] if s.enough else ["the price"]}, **({"remediation": {"queries": [{"text": "price"}]}} if not s.enough else {}), **({"depth": {"readings": 3}} if b.get("reading", {}).get("depth") else {})}
 
 
