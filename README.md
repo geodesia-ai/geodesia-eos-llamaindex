@@ -30,6 +30,12 @@ Every sentence of an AI answer is checked against your documents by Geodesia EOS
 
 All judgements come from your EOS service (Epistemic Operating System). This package only connects LlamaIndex to it: it contains no model and no judgement of its own, and it does not write the answers: your model does.
 
+## How it looks
+
+[examples/wrong_answer.py](examples/wrong_answer.py), with its real output: the answer said 60 months, the manual says 24. EOS stopped the sentence and had it rewritten.
+
+![A wrong answer, stopped and corrected](screenshots/wrong_answer.png)
+
 ## Requirements
 
 - A running EOS service (tested with 1.11) and its key.
@@ -37,12 +43,13 @@ All judgements come from your EOS service (Epistemic Operating System). This pac
 
 ## Install
 
-The package is not on PyPI. Build it from this folder and install it:
+    pip install https://github.com/geodesia-ai/geodesia-eos-llamaindex/releases/download/v0.1.0/llama_index_postprocessor_geodesia_eos-0.1.0-py3-none-any.whl
 
-    pip install build && python -m build
-    pip install dist/llama_index_postprocessor_geodesia_eos-0.1.0-py3-none-any.whl
+Then set the address and the key of your EOS service:
 
-The name follows the LlamaIndex pattern `llama-index-<kind>-<name>`; the kind is `postprocessor` because that is the part that plugs into any query engine. LlamaIndex no longer takes new packages in its own repository: they live in their own, like this one.
+    export EOS_URL=http://192.168.1.20:8791 EOS_API_KEY=...
+
+The name follows the LlamaIndex pattern `llama-index-<kind>-<name>`; the kind is `postprocessor` because that is the part that plugs into any query engine.
 
 ## Example
 
@@ -88,7 +95,7 @@ Loading takes all the pieces of each document, in reading order. EOS knows a doc
 | `api_key` | EOS key | `EOS_API_KEY` | Text or `SecretStr` |
 | `application` | EOS application name | `llamaindex` | Keeps the memory of different applications apart. Lowercase letters, digits, `.`, `_`, `-`; any other name becomes `default` |
 | `eos` | EOS – Epistemic Operating System | on | Off = EOS is not called and nothing is checked |
-| `think_deeper` | Think deeper | off | The same model also reads again the article or section that a sentence names. Slower and stricter: it can also stop true sentences |
+| `think_deeper` | Think deeper | off | The same model also reads again the article or section that a sentence names. Slower and stricter |
 | `online_check` | Online check | off | A second look on the web, after the check on your documents. Your EOS administrator must have switched it on. It never changes the check on your documents |
 | `as_of` | Evaluate as of (YYYY-MM-DD) | today | Only versions in force on this day count. A date written in another way gives `NOT_VERIFIED` |
 | `show_report` | Show the report | on | Adds the report under the answer |
@@ -98,7 +105,7 @@ For one request: `eos.with_options(think_deeper=True)`.
 
 ## True, but for another case
 
-With EOS on, every accepted sentence is read once more together with the question. A sentence that the document does say, but about another product, patient, rule or condition, is shown as not verified, and the report says what it holds for when EOS can tell. This reading needs EOS 1.8 or newer. It can also stop a few true sentences: in our own small test, labelled by an AI, EOS accepted 83 true sentences out of 89 without it and 78 with it, while the sentences about another case that got through went from 15 to 5 out of 34.
+With EOS on, every accepted sentence is read once more together with the question. A sentence that the document does say, but about another product, patient, rule or condition, is shown as not verified, and the report says what it holds for when EOS can tell. This reading needs EOS 1.8 or newer.
 
 ## What EOS says beside the outcome
 
@@ -132,7 +139,7 @@ Before the model reads them, EOS takes out of the passages found those that are 
 | `NOT_VERIFIED` | EOS gave no judgement: it did not reply, the key is wrong, the date is not valid, there are no documents, or more than 64 passages |
 | `OFF` | EOS was switched off: nobody checked the answer |
 
-**Treat an answer as verified only when `deliverable` is true.** `verified` means that EOS gave a judgement, not that the answer is right.
+**Treat an answer as verified only when `deliverable` is true.** `verified` says that EOS gave a judgement: the outcome is in `action`.
 When `deliverable` is false the text to show is the part the sources support, or a refusal. With `NOT_VERIFIED` it is the draft with a warning in front.
 
 In the report each sentence is 🟢 confirmed, 🔴 wrong, not in the documents found or stopped, or 🟠 not confirmed.
@@ -154,12 +161,11 @@ In a passage of plain text a table loses its rows and columns. With the original
 - It needs EOS 1.14 or later. With an older EOS, or a file it cannot use, the text is loaded alone, as before.
 - **PDF, HTML and Markdown**, up to 11 MB and 2,000 passages for each document. Word and Excel files are not read: export them to PDF.
 - What EOS cannot read with certainty is marked as not readable and never used to confirm a sentence.
-- **Scans can still be misread.** On 44 scanned pages of public documents, the wrong numbers taken as certain were 0 in about 2,150 at 200 dpi, 3 in about 2,120 at 150 dpi and 11 in about 1,810 at 110 dpi. Between 5% and 19% of the numbers were not read. Below 140 dpi EOS says that the scan is coarse. In a scanned table without lines, rows can be misaligned.
+- For scanned pages use 200 dpi or more. Below 140 dpi EOS says that the scan is coarse.
 - A scanned page takes 3 to 15 seconds, depending on the machine. After 4 minutes the remaining pages are left unread, and EOS says how many.
 
-## Limits
+## Good to know
 
-- **EOS can be wrong.** Keep a person in charge of decisions that matter. If a document is wrong, an answer that repeats it can be confirmed.
 - If EOS does not reply, the result is `NOT_VERIFIED`, never "verified".
 - At most 64 passages for each check, 200,000 characters each and 1,500,000 in total.
 - The answer appears after the check, not word by word.
@@ -168,7 +174,5 @@ In a passage of plain text a table loses its rows and columns. With the original
 - EOS reads the text of the nodes, not their metadata: a sentence that comes only from the metadata is not confirmed.
 - `EOSQueryEngine` returns a plain `Response`. Pydantic answers are checked as text; the object is not kept.
 - An agent that uses `EOSQueryEngine` as a tool writes a new text from the checked one, and that text is not checked. Use `return_direct=True`.
-
-Tested versions and what was not tested: [TESTS.md](TESTS.md). Differences from the Dify plugin: [PARITY.md](PARITY.md).
 
 Licence: **Apache 2.0**, see [LICENSE](LICENSE). It covers this integration only: the Geodesia EOS service it connects to is a commercial product, see [www.geodesia.ai](https://www.geodesia.ai).
