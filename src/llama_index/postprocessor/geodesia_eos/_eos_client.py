@@ -205,27 +205,29 @@ def may_deliver(r, S):
 
 def view_of(d, code, msg, off, answer, docs=()):
     """What EOS said, copied: nothing is judged here. An action not known here counts as REVIEW."""
-    if d is None: return {"action": "NOT_VERIFIED", "verified": False, "deliverable": False, "limited": False, "error": code, "message": msg, "sentences": [], "missing": [], "searches": [], "sufficiency": {}, "think_deeper": False, "options_off": off, "answer": answer, "safe_answer": "", "not_deliverable": [], "unanswered": [], "evaluation_id": "", "receipt_id": ""}
+    if d is None: return {"action": "NOT_VERIFIED", "verified": False, "deliverable": False, "limited": False, "error": code, "message": msg, "sentences": [], "missing": [], "searches": [], "sufficiency": {}, "think_deeper": False, "options_off": off, "answer": answer, "safe_answer": "", "not_deliverable": [], "unanswered": [], "not_in_sources": [], "evaluation_id": "", "receipt_id": ""}
     r = d["recommendation"]; a = r["action"] if r["action"] in ("ACCEPT", "RETRIEVE", "REGENERATE", "VERIFY", "REVIEW", "ABSTAIN") else "REVIEW"
     S = [{"text": str(s.get("text") or ""), "status": s["status"] if s.get("status") in MARKS else "unverified", "cause": s.get("cause"), "support": s.get("support"), **dict(zip(("source", "source_title"), cited(s, docs))), "note": note_of(s), "suggestion": said_of(s, "suggestion"), "exception": said_of(s, "exception"), **dict(zip(("graph", "graph_text", "graph_title"), graph_of(s)))} for s in d.get("sentences") or [] if isinstance(s, dict)]
     e, m = d.get("receipt") if isinstance(d.get("receipt"), dict) else {}, d.get("remediation") if isinstance(d.get("remediation"), dict) else {}; x = m.get("safe_answer"); miss, find = gaps_of(d); f = d.get("sufficiency") if isinstance(d.get("sufficiency"), dict) else {}
     P = d.get("question_parts") if isinstance(d.get("question_parts"), dict) else {}; why = [w for w in r.get("not_deliverable") or [] if isinstance(w, str)]
     ok, old = may_deliver(r, S)
     return {"action": a, "verified": True, "deliverable": ok, "limited": old, "error": "", "message": str(r.get("reason") or ""), "sentences": S, "missing": miss, "searches": find, "sufficiency": {k: f.get(k) for k in ("status", "score", "threshold")}, "think_deeper": bool(d.get("depth")), "options_off": off, "answer": answer,
-            "safe_answer": str(x.get("text") or "") if isinstance(x, dict) else "", "not_deliverable": why, "unanswered": [str(p.get("message") or p.get("text") or "") for p in P.get("parts") or [] if isinstance(p, dict) and p.get("state") == "unanswered"], "evaluation_id": str(d.get("evaluation_id") or ""), "receipt_id": str(e.get("receipt_id") or "")}
+            "safe_answer": str(x.get("text") or "") if isinstance(x, dict) else "", "not_deliverable": why, "unanswered": [str(p.get("message") or p.get("text") or "") for p in P.get("parts") or [] if isinstance(p, dict) and p.get("state") == "unanswered"],
+            "not_in_sources": [str(p.get("message") or f"The sources do not answer this part: «{p.get('text') or ''}».") for p in P.get("parts") or [] if isinstance(p, dict) and p.get("state") == "not_in_sources"], "evaluation_id": str(d.get("evaluation_id") or ""), "receipt_id": str(e.get("receipt_id") or "")}
 
 
 def delivery(v):
-    """The text for the person: the whole answer only when EOS accepts it without reserve."""
-    if v["deliverable"]: return v["answer"]
-    if v["limited"]: return f"⚠️ {OLD_EOS}\n\n" + v["answer"]
+    """The text for the person: the whole answer only when EOS accepts it without reserve. What the sources do not say is always written, even beside an accepted answer."""
+    gap = "".join("\n\nℹ️ " + x for x in v.get("not_in_sources") or [])
+    if v["deliverable"]: return v["answer"] + gap
+    if v["limited"]: return f"⚠️ {OLD_EOS}\n\n" + v["answer"] + gap
     if v["action"] == "NOT_VERIFIED": return "⚠️ This answer was not verified: EOS gave no judgement.\n\n" + v["answer"]
-    rest = "\n\nNot answered:" + "".join("\n- " + x for x in v["unanswered"]) if v["unanswered"] else ""
+    rest = "\n\nNot answered:" + "".join("\n- " + x for x in v["unanswered"]) if v["unanswered"] else ""; rest += gap
     if v["action"] == "ACCEPT" and v["not_deliverable"] and set(v["not_deliverable"]) <= {"question_part_unanswered", "exception_left_out"}:      # every sentence holds, but something is left out
         left = [s["exception"] for s in v["sentences"] if s["exception"]]
         return "⚠️ " + ("This answers only a part of the question." if v["unanswered"] else "This answer leaves out an exception.") + "\n\n" + v["answer"] + ("\n\nLeft out:" + "".join("\n- " + x for x in left) if left else "") + rest
     if v["safe_answer"].strip(): return "I report only what the sources support:\n\n" + v["safe_answer"] + rest
-    return "I cannot give a verified answer with the available sources." + "".join("\n- " + x for x in v["missing"][:5])
+    return "I cannot give a verified answer with the available sources." + "".join("\n- " + x for x in v["missing"][:5]) + gap
 
 
 def status_line(v):
@@ -261,10 +263,12 @@ def report(v):
     if v["sentences"]: r += [f"**{sum(s['status'] == 'verified' for s in v['sentences'])} of {len(v['sentences'])} sentences confirmed by your documents**"] + [sentence_lines(s) for s in v["sentences"][:12]]
     if v.get("rewritten"): r.append("**What EOS corrected in the first draft**\n\n" + "\n".join(f"- 🔴 {clean(x)}" for x in v["rewritten"]))
     if v["unanswered"]: r.append("**The answer does not cover the whole question**\n\n" + "\n".join("- " + clean(x, 240) for x in v["unanswered"]))
+    gaps = v.get("not_in_sources") or []
+    if gaps: r.append("**Not in your documents**\n\n" + "\n".join("- " + clean(x, 400) for x in gaps))
     r += [t for k, t in WHY_NOT.items() if k in v["not_deliverable"]] + [OLD_EOS] * bool(v.get("limited"))
     f = v.get("sufficiency") or {}
     if f.get("status") in ("sufficient", "insufficient"):
-        r.append(("🟢 **Enough information was found to answer**" if f["status"] == "sufficient" else "🔴 **Not enough information was found to answer**") + (f"  \nrisk that something is missing: {f['score']:.2f}" + (f" (threshold {f['threshold']:.2f})" if isinstance(f.get("threshold"), (int, float)) else "") if isinstance(f.get("score"), (int, float)) else ""))
+        r.append(("🟠 **Enough information was found only for a part of the question**" if f["status"] == "sufficient" and gaps else "🟢 **Enough information was found to answer**" if f["status"] == "sufficient" else "🔴 **Not enough information was found to answer**") + (f"  \nrisk that something is missing: {f['score']:.2f}" + (f" (threshold {f['threshold']:.2f})" if isinstance(f.get("threshold"), (int, float)) else "") if isinstance(f.get("score"), (int, float)) else ""))
     if v["missing"]: r.append("**What is missing**\n\n" + "\n".join("- " + clean(x, 240) for x in v["missing"][:4]))
     if v["searches"] and not v["deliverable"]: r.append("**Suggested searches**\n\n" + "\n".join("- " + clean(x, 160) for x in v["searches"][:4]))
     o = v.get("online")

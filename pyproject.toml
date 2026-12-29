@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "llama-index-postprocessor-geodesia-eos"
-version = "0.1.0"
+version = "0.1.1"
 description = "Geodesia EOS for LlamaIndex: every sentence of an AI answer checked against your documents"
 readme = "README.md"
 license = "Apache-2.0"

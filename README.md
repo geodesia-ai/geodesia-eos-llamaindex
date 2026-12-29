@@ -43,7 +43,7 @@ All judgements come from your EOS service (Epistemic Operating System). This pac
 
 ## Install
 
-    pip install https://github.com/geodesia-ai/geodesia-eos-llamaindex/releases/download/v0.1.0/llama_index_postprocessor_geodesia_eos-0.1.0-py3-none-any.whl
+    pip install https://github.com/geodesia-ai/geodesia-eos-llamaindex/releases/download/v0.1.1/llama_index_postprocessor_geodesia_eos-0.1.1-py3-none-any.whl
 
 Then set the address and the key of your EOS service:
 
