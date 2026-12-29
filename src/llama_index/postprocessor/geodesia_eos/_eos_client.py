@@ -134,6 +134,20 @@ class Eos:
             off.append("think_deeper" if k == "depth" else k)
 
 
+RELEASE = "0.1.2"                                                             # of the plugins that carry this file
+
+
+def newer_release(plugin, have=RELEASE):
+    """The number of a newer release of the plugin, or "". Only "EOS status" asks: one request to the public page of the releases, with nothing about you in it. Offline it says nothing."""
+    try: at = httpx.head(f"https://github.com/geodesia-ai/geodesia-eos-{plugin}/releases/latest", timeout=3, follow_redirects=False).headers.get("location", "")
+    except Exception: return ""                                              # noqa: BLE001 - a notice never stops anything
+    m, n = re.search(r"/releases/tag/v(\d+\.\d+\.\d+)$", at), lambda v: tuple(map(int, v.split(".")))
+    return m[1] if m and n(m[1]) > n(have) else ""
+
+
+def update_line(plugin, new): return f"\n\nVersion {new} of this plugin is available: https://github.com/geodesia-ai/geodesia-eos-{plugin}/releases/latest" if new else ""
+
+
 def clean(x, n=600):
     """Text from outside, harmless inside Markdown."""
     return re.sub(r"([\\`*_\[\]<>|#~])", r"\\\1", " ".join(str(x or "").split())[:n])
@@ -483,7 +497,8 @@ class EosClient:
     def status(self):
         eos = self._eos(); p, code, msg, _ = eos.call("GET", "/ready", limit=10); c = (eos.call("GET", "/v2/capabilities", limit=20)[0] if p else None) or {}
         M = c.get("modules") if isinstance(c.get("modules"), dict) else {}; on = sorted(k for k, m in M.items() if isinstance(m, dict) and m.get("present") and m.get("default") != "off")
-        return {"text": "EOS is ready. Modules: " + ", ".join(on) if p else "EOS is not available: " + msg, "ready": p is not None, "modules": on, "error": code}
+        new = newer_release(self.client)
+        return {"text": ("EOS is ready. Modules: " + ", ".join(on) if p else "EOS is not available: " + msg) + update_line(self.client, new), "ready": p is not None, "modules": on, "error": code, "update": new}
 
     def memory(self, what="conflicts"):
         """what: conflicts, proposals, history, to_review."""

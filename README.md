@@ -43,7 +43,7 @@ All judgements come from your EOS service (Epistemic Operating System). This pac
 
 ## Install
 
-    pip install https://github.com/geodesia-ai/geodesia-eos-llamaindex/releases/download/v0.1.1/llama_index_postprocessor_geodesia_eos-0.1.1-py3-none-any.whl
+    pip install https://github.com/geodesia-ai/geodesia-eos-llamaindex/releases/download/v0.1.2/llama_index_postprocessor_geodesia_eos-0.1.2-py3-none-any.whl
 
 Then set the address and the key of your EOS service:
 
@@ -149,6 +149,7 @@ In the report each sentence is 🟢 confirmed, 🔴 wrong, not in the documents 
 This package calls only your EOS address, and your model for the rewrite. No telemetry.
 
 - **To EOS:** the question, the passages with title, file name and dates, the answer. EOS updates its memory and stores a receipt. Loading documents sends their full text, which EOS keeps.
+- **To GitHub, only when somebody asks for the EOS status:** one request to the public page of the releases, to say if there is a newer version. Nothing about you or your documents is in it.
 - **Online check, only if you turn it on:** EOS sends to the web the sentences, the references and search words made from them. Your documents are not sent. The report lists what was sent.
 - The key is never written in logs, errors, reports or `repr`.
 
