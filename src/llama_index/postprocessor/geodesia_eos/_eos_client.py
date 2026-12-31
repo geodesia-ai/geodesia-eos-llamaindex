@@ -134,7 +134,7 @@ class Eos:
             off.append("think_deeper" if k == "depth" else k)
 
 
-RELEASE = "0.1.2"                                                             # of the plugins that carry this file
+RELEASE = "0.1.3"                                                             # of the plugins that carry this file
 
 
 def newer_release(plugin, have=RELEASE):
@@ -158,6 +158,7 @@ def today(): return datetime.now(timezone.utc).date().isoformat()
 
 def request_for(question, docs, answer, app, as_of, deeper=False, turn=0):
     b = {"question": question, "documents": docs, "as_of": day_of(as_of) or today(), "output": {"detail": "full", "evidence": True}, "round": turn, "max_rounds": 2, "knowledge": {"application": app, "mode": "private_stateful"}, "receipt": {"return": True, "store": True}}
+    if answer.strip(): b["modules"] = {"queries": "off"}  # queries: when the passages are not enough EOS also writes new searches, which take longer than the judgement. check_context gives them, before the answer
     if answer.strip(): b["answer"] = answer; b["reading"] = {"named_source": "graph", "question_scope": "on", **({"depth": "deep"} if deeper else {})}     # question_scope: every accepted sentence is read again together with the question
     return b
 
@@ -193,7 +194,7 @@ def cited(s, docs):
 def note_of(s):
     """Why the second reading did not confirm the sentence, in EOS's words."""
     k = {"named_source_not_confirmed": "named_source", "named_article_not_confirmed": "named_source", "graph_not_confirmed": "named_source", "question_scope_not_confirmed": "question_scope", "source_order_not_confirmed": "source_order",
-         "condition_count_not_confirmed": "conditions", "absence_not_proven": "text_check", "unit_not_in_source": "text_check", "value_of_another_cell": "table_check", "another_version_differs": "version_check", "version_not_confirmed": "version_check", "another_value_fits_better": "value_check"}.get(s.get("cause")); x = s.get(k) if k else None
+         "condition_count_not_confirmed": "conditions", "absence_not_proven": "text_check", "unit_not_in_source": "text_check", "value_of_another_cell": "table_check", "row_of_another_value": "limit_check", "row_not_unique": "limit_check", "another_version_differs": "version_check", "version_not_confirmed": "version_check", "another_value_fits_better": "value_check"}.get(s.get("cause")); x = s.get(k) if k else None
     if not isinstance(x, dict): return ""
     g = x.get("graph"); return str(x.get("message") or (g.get("message") if isinstance(g, dict) else "") or "The second reading did not confirm it.")
 
@@ -360,6 +361,11 @@ def said_of_file(a):
 def file_name(x): return re.split(r"[\\/]", str(x))[-1]
 
 
+def to_rewrite(v):
+    """EOS stopped something that your model can write again."""
+    return v["verified"] and (v["action"] == "REGENERATE" or any(s["status"] == "blocked" or s["note"] for s in v["sentences"] if s["status"] != "verified"))
+
+
 class EosClient:
     """The functions of every Geodesia EOS plugin. url and api_key default to EOS_URL and EOS_API_KEY.
     rewrite = function prompt -> text (your model), used at most once, only when EOS stops something."""
@@ -388,7 +394,7 @@ class EosClient:
 
     def _judge(self, q, docs, a, as_of, deeper, online, rewrite):
         eos = self._eos(); v = view_of(*eos.evaluate(request_for(q, docs, a, self.application, as_of, deeper)), a, docs); bad = [s for s in v["sentences"] if s["status"] != "verified"]
-        if rewrite and v["verified"] and (v["action"] == "REGENERATE" or any(s["status"] == "blocked" or s["note"] for s in bad)) and eos.left() > 25:
+        if rewrite and to_rewrite(v) and eos.left() > 25:
             try: b = unthink(rewrite(rewrite_prompt(q, docs, a, bad)))
             except Exception: b = ""                                             # noqa: BLE001 - the first answer keeps its judgement
             if b:
@@ -408,9 +414,10 @@ class EosClient:
         r["context_cleaned"] = c.get("topic_check") in ("read", "read_in_part", "restored", "not_requested"); r["added_from_graph"] = sum(i in keep for i in range(n - r["added_from_graph"], n))
         return [d for i, d in enumerate(docs) if i in keep]
 
-    def check_context(self, question, documents, as_of=""):
+    def check_context(self, question, documents, as_of="", searches=True):
         """Before answering -> dict: enough, action, missing, searches, hidden_instructions, documents (the ones to give to the model: with the passages added from the graph, without the
-        ones EOS took out), removed (title, text, reason: duplicate, hidden_instruction), text."""
+        ones EOS took out), removed (title, text, reason: duplicate, hidden_instruction), text.
+        searches=False: EOS does not write new searches. They are written when the passages are not enough, and take longer than all the rest."""
         q, eos, day = text_of(question).strip(), self._eos(), day_of(as_of) or today()
         r = {"enough": False, "action": "NOT_VERIFIED", "missing": [], "searches": [], "hidden_instructions": False, "instructions_checked": False, "error": "", "message": "", "added_from_graph": 0, "removed": [], "context_cleaned": False, "documents": []}
         if self.mode == "off":
@@ -420,7 +427,7 @@ class EosClient:
         if text_of(as_of).strip() and not day_of(as_of): r.update(error="invalid_date", message=BAD_DATE, text=f"Not verified: {BAD_DATE}"); return r
         try: docs = documents_of(documents)
         except ValueError as e: r.update(error="invalid_input", message=str(e), text=f"Not verified: {e}"); return r
-        d, code, msg, _ = eos.evaluate(request_for(q, docs, "", self.application, day))
+        d, code, msg, _ = eos.evaluate({**request_for(q, docs, "", self.application, day), **({} if searches else {"modules": {"queries": "off"}})})
         if d is None: r.update(error=code, message=msg)
         else:
             f = d.get("sufficiency") if isinstance(d.get("sufficiency"), dict) else {}; a = d["recommendation"]["action"]
@@ -434,9 +441,12 @@ class EosClient:
                     docs.append({"text": x["text"], "title": str(x.get("title") or ""), "source": {"id": str(x.get("document") or "graph")}}); r["added_from_graph"] += 1
         if docs:
             P = [{"text": x["text"], "id": i, **{k: x[k] for k in ("title", "label", "valid_from", "valid_to") if k in x}} for i, x in enumerate(docs)]
-            body = {"question": q, "passages": P, "options": {"injection_scan": True, "check_versions": True, "max_seconds": 20, "as_of": day, "clean_context": True, "completion_queries": False}}
+            body = {"question": q, "passages": P, "options": {"injection_scan": True, "check_versions": True, "max_seconds": 20, "as_of": day, "clean_context": True, "completion_queries": False, "engine_readings": False}}
             b, code, _, _ = eos.call("POST", "/v2/before-answer", body, limit=30)
-            if code == "unknown_option": del body["options"]["clean_context"], body["options"]["completion_queries"]; b, _, _, _ = eos.call("POST", "/v2/before-answer", body, limit=30)     # EOS before 1.12: nothing is taken out
+            for x in (("engine_readings",), ("clean_context", "completion_queries")):                 # EOS before 1.15.5: slower, same outcome; before 1.12: nothing is taken out
+                if code != "unknown_option": break
+                for y in x: del body["options"][y]
+                b, code, _, _ = eos.call("POST", "/v2/before-answer", body, limit=30)
             if b is not None and isinstance(b.get("properties"), dict):
                 c = b["properties"].get("clean"); E = c.get("evidence") if isinstance(c, dict) else None
                 r.update(instructions_checked=True, hidden_instructions=any(isinstance(x, dict) and str(x.get("check")).startswith("injected_instruction") for x in E or []))

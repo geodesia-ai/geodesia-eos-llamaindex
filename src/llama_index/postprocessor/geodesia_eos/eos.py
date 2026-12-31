@@ -63,12 +63,13 @@ class GeodesiaEOS:
         """A copy with other options, for example with_options(think_deeper=True) for one request."""
         return GeodesiaEOS(**{**self._options, **options})
 
-    def check_context(self, question, documents, as_of=""):
+    def check_context(self, question, documents, as_of="", searches=True):
         """Check the context, before the answer -> dict: enough, action, missing, searches, hidden_instructions, text, error,
         and documents, the ones to give to the model: your documents without those EOS took out, then the passages it added from the graph.
-        removed: what EOS took out (title, text, reason: duplicate, hidden_instruction)."""
+        removed: what EOS took out (title, text, reason: duplicate, hidden_instruction).
+        searches=False: EOS does not write new searches. They are written when the passages are not enough, and take longer than all the rest."""
         mine = _listed(documents)
-        r = self._client.check_context(question, passages(mine) if self.on else [], as_of or self.as_of)
+        r = self._client.check_context(question, passages(mine) if self.on else [], as_of or self.as_of, searches)
         mine = [d for d, p in zip(mine, passages(mine)) if stays(p, r)]
         added = r["documents"][-r["added_from_graph"]:] if r["added_from_graph"] else []
         return {**r, "documents": mine + [NodeWithScore(node=TextNode(text=x["text"], metadata={"title": x["title"], "source_id": x["source"]["id"], "added_by": "EOS graph"}, excluded_llm_metadata_keys=["source_id", "added_by"])) for x in added]}

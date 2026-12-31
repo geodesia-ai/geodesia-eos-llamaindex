@@ -48,13 +48,14 @@ class EOSContextPostprocessor(BaseNodePostprocessor):
     The result is in metadata["eos_context"] of the first node (the model does not see it) and, with EOSQueryEngine, in response.metadata["eos_context"]."""
 
     eos: Any = Field(exclude=True, description="GeodesiaEOS")
+    searches: bool = Field(default=False, description="Also the new searches that EOS suggests when the nodes are not enough. Slower.")
 
     @classmethod
     def class_name(cls) -> str: return "EOSContextPostprocessor"
 
     def _postprocess_nodes(self, nodes: List[NodeWithScore], query_bundle: Optional[QueryBundle] = None) -> List[NodeWithScore]:
         if query_bundle is None: raise ValueError("the context check needs the question")
-        r = self.eos.check_context(query_bundle.query_str, nodes); out = r.pop("documents")
+        r = self.eos.check_context(query_bundle.query_str, nodes, searches=self.searches); out = r.pop("documents")
         if out:                                                                      # on a copy: your index keeps its nodes as they are
             n = out[0].node; hide = lambda keys: [*keys, "eos_context"]
             out[0] = NodeWithScore(score=out[0].score, node=n.model_copy(update={"metadata": {**n.metadata, "eos_context": r}, "excluded_llm_metadata_keys": hide(n.excluded_llm_metadata_keys), "excluded_embed_metadata_keys": hide(n.excluded_embed_metadata_keys)}))
